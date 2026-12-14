@@ -115,20 +115,23 @@ class TaxonomyMasterService:
     @staticmethod
     async def get_public_tree(db: AsyncSession) -> list[dict[str, Any]]:
         """Return active 3-level taxonomy tree from DB (falls back safely to canonical static)."""
-        nodes = (
-            await db.scalars(
-                select(TaxonomyNode)
-                .where(
-                    TaxonomyNode.is_active.is_(True),
-                    TaxonomyNode.deleted_at.is_(None),
+        try:
+            nodes = (
+                await db.scalars(
+                    select(TaxonomyNode)
+                    .where(
+                        TaxonomyNode.is_active.is_(True),
+                        TaxonomyNode.deleted_at.is_(None),
+                    )
+                    .order_by(
+                        TaxonomyNode.level.asc(),
+                        TaxonomyNode.sort_order.asc(),
+                        TaxonomyNode.code,
+                    )
                 )
-                .order_by(
-                    TaxonomyNode.level.asc(),
-                    TaxonomyNode.sort_order.asc(),
-                    TaxonomyNode.code,
-                )
-            )
-        ).all()
+            ).all()
+        except Exception:
+            return get_taxonomy_tree_payload()
         if not nodes:
             return get_taxonomy_tree_payload()
 

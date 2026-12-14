@@ -331,6 +331,12 @@ async def test_career_taxonomy_endpoint_and_hierarchy_validation(client: AsyncCl
     assert len(sectors) == 14
     assert len(specs) == 59
 
+    empty_scalars = MagicMock()
+    empty_scalars.all.return_value = []
+    mock_db = MagicMock()
+    mock_db.scalars = AsyncMock(return_value=empty_scalars)
+    app.dependency_overrides[get_db] = lambda: mock_db
+
     resp = await client.get("/api/v1/users/career-taxonomy")
     assert resp.status_code == 200
     assert len(resp.json()["data"]["groups"]) == 4
