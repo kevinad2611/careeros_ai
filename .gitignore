@@ -46,3 +46,6 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 *.log
+
+# Graphify local knowledge graph cache (machine-local paths)
+graphify-out/

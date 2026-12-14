@@ -19,6 +19,7 @@ from app.modules.referral import models as referral_models  # noqa: F401
 from app.modules.resume import models as resume_models  # noqa: F401
 from app.modules.salary import models as salary_models  # noqa: F401
 from app.modules.subscription import models as subscription_models  # noqa: F401
+from app.modules.taxonomy import models as taxonomy_models  # noqa: F401
 
 EXPECTED_TABLES = {
     # MVP v1.0 (16 tables)
@@ -77,13 +78,16 @@ EXPECTED_TABLES = {
     # CP-4.1 Bilingual Content Engine (2 tables, migration 017)
     "localized_content",
     "translation_jobs",
+    # P9.10 Master Data Career Taxonomy (2 tables, migration 018)
+    "taxonomy_nodes",
+    "taxonomy_aliases",
 }
 
 
 def test_all_16_ddd_tables_registered() -> None:
     registered = set(Base.metadata.tables.keys())
     assert registered == EXPECTED_TABLES
-    assert len(registered) == 49
+    assert len(registered) == 51
 
 
 def test_every_table_uses_uuid_primary_key_and_utc_created_at() -> None:

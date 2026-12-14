@@ -6,6 +6,7 @@ import {
   Building2,
   FileSearch,
   Flag,
+  FolderTree,
   Layers,
   Lock,
   ShieldCheck,
@@ -84,6 +85,12 @@ export function AdminShell({ children }: AdminShellProps) {
       label: t.nav.reconciliations,
       icon: Building2,
       required: "payments:read",
+    },
+    {
+      href: "/admin/taxonomy",
+      label: t.nav.taxonomy,
+      icon: FolderTree,
+      required: "master_data:read",
     },
     {
       href: "/admin/flags",

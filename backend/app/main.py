@@ -26,6 +26,7 @@ from app.modules.referral.router import router as referral_router
 from app.modules.resume.router import router as resume_router
 from app.modules.salary.router import router as salary_router
 from app.modules.subscription.router import router as subscription_router
+from app.modules.taxonomy.router import router as taxonomy_router
 
 
 def create_app() -> FastAPI:
@@ -89,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router, prefix=settings.api_v1_prefix)
     app.include_router(billing_router, prefix=settings.api_v1_prefix)
     app.include_router(i18n_router, prefix=settings.api_v1_prefix)
+    app.include_router(taxonomy_router, prefix=settings.api_v1_prefix)
 
     if settings.app_env == "development":
         LOCAL_STORAGE_DIR.mkdir(parents=True, exist_ok=True)

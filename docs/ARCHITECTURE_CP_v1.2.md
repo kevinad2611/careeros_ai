@@ -603,3 +603,13 @@ Expand schema → backfill và kiểm tra đối soát → dual-read nếu cần
 **Hiển thị:** Locale do người dùng chọn và được lưu trong profile/cookie; mọi menu, thông báo, validation, giá, đơn vị, ngày tháng và nội dung động phải theo cùng locale. UI labels dùng i18n dictionaries (`vi.json`, `en.json`), không gửi qua AI mỗi lần render. Nội dung động chỉ hiển thị bản `ready` khớp `source_version`; nếu bản dịch chưa sẵn sàng, hiển thị trạng thái “Đang chuẩn bị bản tiếng Anh” theo locale hoặc thông báo nhất quán, không trộn đoạn tiếng Việt vào giao diện tiếng Anh. Cho phép người dùng xem trước, chỉnh sửa bản dịch và ghi audit; QA kiểm thử chuyển ngôn ngữ không reload mất trạng thái.
 
 **Điều kiện nghiệm thu:** (a) chuyển khoản Vietcombank sai số tiền/nội dung không kích hoạt gói; (b) một giao dịch đối soát lặp không cấp quyền hai lần; (c) cổng khác không xuất hiện khi flag tắt; (d) cập nhật tiếng Việt làm bản dịch cũ mất hiệu lực; (e) UI ở `en` không có nhãn/đoạn nghiệp vụ tiếng Việt; (f) số tiền, mã, tên riêng và ngày tháng được bảo toàn/định dạng đúng; (g) bản dịch lỗi có retry, audit và không mất dữ liệu gốc.
+
+
+---
+## Bổ sung `P9.10` (2026-12-14): Kiến trúc Master Data Taxonomy (`018_taxonomy_master_data`)
+- **Database Schema (51 bảng — `018_taxonomy_master_data (head)`):**
+  - `taxonomy_nodes`: lưu trữ cây phân cấp 3 cấp (`level IN (1,2,3)`, tự tham chiếu `parent_code -> taxonomy_nodes.code`), `name_vi/en`, `description_vi/en`, `legacy_user_class`, `sort_order`, `is_active`, `version`, `deleted_at`. Seed đủ 77 node chuẩn qua `bootstrap_admin.py`.
+  - `taxonomy_aliases`: ánh xạ `old_code (UNIQUE) -> canonical_code` kèm từ khóa `alias_vi/en` phục vụ tìm kiếm nhanh và tương thích mã cũ.
+- **Backend Module (`backend/app/modules/taxonomy/`):**
+  - `TaxonomyMasterService` kết nối `GET /api/v1/users/career-taxonomy` (đọc động node `is_active=true`, fallback an toàn về hằng số 4/14/59) và nhóm endpoint quản trị `/api/v1/admin/taxonomy/*` (RBAC `master_data:read` / `master_data:write`, ghi `admin_audit_events`).
+- **Frontend Data Flow:** `useCareerTaxonomyQuery()` (TanStack Query, `staleTime: 10 phút`, `placeholderData: CAREER_TAXONOMY_TREE`) cung cấp Master Data thống nhất cho toàn bộ ứng dụng.

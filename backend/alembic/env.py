@@ -28,6 +28,7 @@ from app.modules.referral import models as referral_models  # noqa: F401
 from app.modules.resume import models as resume_models  # noqa: F401
 from app.modules.salary import models as salary_models  # noqa: F401
 from app.modules.subscription import models as subscription_models  # noqa: F401
+from app.modules.taxonomy import models as taxonomy_models  # noqa: F401
 
 config = context.config
 settings = get_settings()

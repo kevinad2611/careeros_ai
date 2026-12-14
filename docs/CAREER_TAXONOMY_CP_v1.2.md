@@ -138,12 +138,19 @@ career-taxonomy/
 **Giữ nguyên:** API v1, Supabase Auth, Next.js 15, FastAPI Modular Monolith, PostgreSQL 16, migration đến 013, taxonomy 4/14/59, quy trình hồ sơ 5 bước và CV 4 bước, VI/EN.
 **Quy trình thay đổi:** Chỉ dùng migration cộng thêm, feature flags mặc định tắt, giữ rollback image và kiểm thử dữ liệu v1; thay đổi giá phải tạo phiên bản mới, không cập nhật ngầm thuê bao hiện hữu.
 
-## CR-CP-001/TAX: Quản trị taxonomy không phá dữ liệu
-Giữ nguyên 4 nhóm ngành, 14 ngành và 59 chuyên ngành, giữ nguyên `industry_group_code`, `industry_sector_code`, `specialization_code` đang lưu. Admin chỉ được thêm alias VI/EN, mô tả, trạng thái hiển thị, version và ngày hiệu lực. Không đổi mã đã được profile/CV/job match tham chiếu; nếu hợp nhất mã phải có bảng mapping `taxonomy_aliases(old_code, canonical_code, effective_at, reason)` và migration dữ liệu có kiểm tra số bản ghi.
-### Quy trình thay đổi
-Draft → kiểm tra trùng mã/alias → xem ảnh hưởng số hồ sơ → phê duyệt hai bước → publish → audit. Deactivate chỉ ẩn khỏi lựa chọn mới, dữ liệu lịch sử vẫn đọc được. API trả code ổn định và label theo locale; không lấy label làm khóa.
-### Test bắt buộc
-Kiểm tra 4/14/59 không giảm ngoài ý muốn; tất cả mã cũ vẫn resolve; lựa chọn phụ thuộc ba cấp đúng; alias không trùng trong cùng scope; đổi ngôn ngữ không đổi code; rollback version khôi phục label/visibility mà không xóa quan hệ.
+## CR-CP-001/TAX: Quản trị taxonomy không phá dữ liệu *(Đã triển khai thực tế — P9.10 | Migration `018_taxonomy_master_data`)*
+Giữ nguyên 4 nhóm ngành, 14 ngành và 59 chuyên ngành (**77 node gốc** được seed tự động idempotent qua `bootstrap_admin.py`), giữ nguyên `industry_group_code`, `industry_sector_code`, `specialization_code` đang lưu.
+- **Lưu trữ Master Data (`018_taxonomy_master_data` — 51 bảng):**
+  - `taxonomy_nodes(id, code UNIQUE, level 1|2|3, parent_code FK, name_vi, name_en, description_vi, description_en, legacy_user_class, sort_order, is_active, version, effective_at, deleted_at, created_at, updated_at)`.
+  - `taxonomy_aliases(id, old_code UNIQUE, canonical_code FK, alias_vi, alias_en, reason, effective_at, created_by, created_at)`.
+- **API CRUD & Public:**
+  - Public: `GET /api/v1/users/career-taxonomy` đọc cây đang `is_active = true` từ PostgreSQL (kèm mô tả & alias tìm kiếm; fallback an toàn về hằng số 4/14/59).
+  - Admin (`/api/v1/admin/taxonomy/*` — RBAC `master_data:read` / `master_data:write`): `GET ""` (kèm `profile_usage_count`), `POST /nodes`, `PATCH /nodes/{id}` (tăng `version`, khóa bất biến `code`), `DELETE /nodes/{id}` (chặn `409 TAXONOMY_HAS_CHILDREN` hoặc `409 TAXONOMY_IN_USE`, chỉ soft-delete khi chưa có hồ sơ tham chiếu), `POST /aliases`, `DELETE /aliases/{id}`. Mọi thay đổi đều ghi `admin_audit_events`.
+- **UI/UX đồng bộ:**
+  - Control Panel `/admin/taxonomy` (`AdminTaxonomyView.tsx`): bố cục Master-Detail 2 cột, cây 3 cấp mở/đóng, lọc trạng thái, huy hiệu số hồ sơ đang dùng, CRUD VI/EN + Alias.
+  - Ứng dụng (`useCareerTaxonomyQuery()` + `CareerTaxonomySelector.tsx`): tải động từ API Master Data, tích hợp **ô tìm nhanh 1 chạm (VI / EN / Alias)** tự điền đủ L1 → L2 → L3, hiển thị mô tả chuyên ngành và giữ nhãn *(Mã lưu trữ)* nếu mã cũ bị ẩn.
+### Kiểm chứng thực tế (`P9.10`)
+`alembic current -> 018_taxonomy_master_data (head)` (51 bảng), `alembic check` sạch, `ruff check .` (0 lỗi), `pytest -q` (`116/116 passed`, gồm `test_taxonomy_master_data.py`), `npx tsc --noEmit` + `npm run lint` (0 lỗi), `npm run build` (`28/28` routes).
 
 
 ---

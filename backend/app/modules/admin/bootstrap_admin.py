@@ -16,6 +16,7 @@ from app.modules.admin.models import Role, RoleAssignment
 from app.modules.admin.rbac import ensure_rbac_seeded, record_admin_audit
 from app.modules.auth.models import User
 from app.modules.catalog.service import PlanCatalogService
+from app.modules.taxonomy.service import TaxonomyMasterService
 
 
 async def bootstrap() -> None:
@@ -23,7 +24,11 @@ async def bootstrap() -> None:
     async with async_session_factory() as db:
         await ensure_rbac_seeded(db)
         await PlanCatalogService.ensure_default_plans_seeded(db)
-        print("[OK] Seeded 6 RBAC roles, 21 permissions, 7 flags & 4 v1 commercial plans.")
+        await TaxonomyMasterService.ensure_default_taxonomy_seeded(db)
+        print(
+            "[OK] Seeded 6 RBAC roles, 21 permissions, 7 flags, "
+            "4 v1 commercial plans & 77 taxonomy nodes."
+        )
 
         if email:
             user = await db.scalar(

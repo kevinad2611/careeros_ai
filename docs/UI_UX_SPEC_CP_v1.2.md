@@ -254,3 +254,14 @@ Loading, empty, error, forbidden, pending approval, published, archived, gateway
 **Hiển thị:** Locale do người dùng chọn và được lưu trong profile/cookie; mọi menu, thông báo, validation, giá, đơn vị, ngày tháng và nội dung động phải theo cùng locale. UI labels dùng i18n dictionaries (`vi.json`, `en.json`), không gửi qua AI mỗi lần render. Nội dung động chỉ hiển thị bản `ready` khớp `source_version`; nếu bản dịch chưa sẵn sàng, hiển thị trạng thái “Đang chuẩn bị bản tiếng Anh” theo locale hoặc thông báo nhất quán, không trộn đoạn tiếng Việt vào giao diện tiếng Anh. Cho phép người dùng xem trước, chỉnh sửa bản dịch và ghi audit; QA kiểm thử chuyển ngôn ngữ không reload mất trạng thái.
 
 **Điều kiện nghiệm thu:** (a) chuyển khoản Vietcombank sai số tiền/nội dung không kích hoạt gói; (b) một giao dịch đối soát lặp không cấp quyền hai lần; (c) cổng khác không xuất hiện khi flag tắt; (d) cập nhật tiếng Việt làm bản dịch cũ mất hiệu lực; (e) UI ở `en` không có nhãn/đoạn nghiệp vụ tiếng Việt; (f) số tiền, mã, tên riêng và ngày tháng được bảo toàn/định dạng đúng; (g) bản dịch lỗi có retry, audit và không mất dữ liệu gốc.
+
+
+---
+## Bổ sung `P9.10` (2026-12-14): Đặc tả UI/UX Master Data Ngành nghề (`/admin/taxonomy` & App Selector)
+- **Control Panel `/admin/taxonomy` (`AdminTaxonomyView.tsx`):**
+  - Bố cục **Master-Detail 2 cột** chuẩn Enterprise SaaS, đạt WCAG 2.1 AA, song ngữ VI/EN:
+    - Cột trái: Cây 3 cấp độ mở/đóng (L1 → L2 → L3), ô tìm nhanh theo mã/tên/alias, bộ lọc `Tất cả / Đang hiển thị / Đã ẩn`, badge đếm số hồ sơ đang dùng, nút thêm nhanh `+ L2` / `+ L3`.
+    - Cột phải: Inspector & Form CRUD song ngữ VI/EN, mô tả ngắn, `legacy_user_class`, `sort_order`, công tắc Bật/Tắt hiển thị, banner cảnh báo khi `profile_usage_count > 0` (khóa xóa cứng), và khối quản lý Alias.
+- **Trang Ứng dụng (`CareerTaxonomySelector.tsx`):**
+  - Tích hợp **thanh Tìm nhanh chuyên ngành 1 chạm (VI / EN / Alias)** ngay trên đầu bộ chọn 3 cấp (gõ ≥ 2 ký tự → gợi ý tối đa 6 chuyên ngành → bấm 1 lần tự chọn đủ L1 + L2 + L3).
+  - Hiển thị mô tả ngắn chuyên ngành đã chọn và badge `Mã lưu trữ (Lịch sử)` khi mã cũ đã bị ẩn trong Control Panel nhưng vẫn bảo toàn dữ liệu hồ sơ người dùng.

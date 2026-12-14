@@ -169,3 +169,18 @@ Product Owner: phê duyệt giá/quyền lợi; Architect: bảo mật/schema; Q
 **Hiển thị:** Locale do người dùng chọn và được lưu trong profile/cookie; mọi menu, thông báo, validation, giá, đơn vị, ngày tháng và nội dung động phải theo cùng locale. UI labels dùng i18n dictionaries (`vi.json`, `en.json`), không gửi qua AI mỗi lần render. Nội dung động chỉ hiển thị bản `ready` khớp `source_version`; nếu bản dịch chưa sẵn sàng, hiển thị trạng thái “Đang chuẩn bị bản tiếng Anh” theo locale hoặc thông báo nhất quán, không trộn đoạn tiếng Việt vào giao diện tiếng Anh. Cho phép người dùng xem trước, chỉnh sửa bản dịch và ghi audit; QA kiểm thử chuyển ngôn ngữ không reload mất trạng thái.
 
 **Điều kiện nghiệm thu:** (a) chuyển khoản Vietcombank sai số tiền/nội dung không kích hoạt gói; (b) một giao dịch đối soát lặp không cấp quyền hai lần; (c) cổng khác không xuất hiện khi flag tắt; (d) cập nhật tiếng Việt làm bản dịch cũ mất hiệu lực; (e) UI ở `en` không có nhãn/đoạn nghiệp vụ tiếng Việt; (f) số tiền, mã, tên riêng và ngày tháng được bảo toàn/định dạng đúng; (g) bản dịch lỗi có retry, audit và không mất dữ liệu gốc.
+
+
+---
+## Bổ sung `P9.10` (2026-12-14): UAT & Rollback cho Master Data Career Taxonomy (`018_taxonomy_master_data`)
+- **Kịch bản Kiểm thử Nghiệm thu (`backend/tests/unit/test_taxonomy_master_data.py` — PASS 116/116):**
+  1. Seed idempotent đủ **77 node gốc (`4 L1 / 14 L2 / 59 L3`)** không thiếu/trùng.
+  2. Tạo mới node L3 dưới L2 hợp lệ, cập nhật nhãn VI/EN tăng `version` và ghi `admin_audit_events`.
+  3. Chặn xóa cứng node đang có hồ sơ tham chiếu (`409 TAXONOMY_IN_USE`) và node còn nhánh con (`409 TAXONOMY_HAS_CHILDREN`).
+  4. Chặn trùng alias (`409 ALIAS_ALREADY_EXISTS`); ẩn node (`is_active=false`) loại khỏi lựa chọn mới nhưng hồ sơ lịch sử vẫn hiển thị bình thường.
+- **Quy trình Rollback `018 → 017`:**
+  ```bash
+  cd backend
+  alembic downgrade 017_bilingual_content_engine
+  ```
+  *(Xóa sạch 2 bảng additive `taxonomy_aliases` & `taxonomy_nodes`; `GET /api/v1/users/career-taxonomy` tự động fallback về cây chuẩn 4/14/59 tĩnh, không ảnh hưởng dữ liệu `user_profiles`.)*

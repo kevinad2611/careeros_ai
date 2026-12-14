@@ -10,7 +10,7 @@ from app.core.storage import R2StorageClient
 from app.modules.auth.service import AuthService
 from app.modules.profile.schemas import ProfileUpdateRequest
 from app.modules.profile.service import ProfileService
-from app.modules.profile.taxonomy import get_taxonomy_tree_payload
+from app.modules.taxonomy.service import TaxonomyMasterService
 
 router = APIRouter(prefix="/users", tags=["User Profile"])
 
@@ -20,10 +20,14 @@ def get_storage_client() -> R2StorageClient:
 
 
 @router.get("/career-taxonomy")
-async def get_career_taxonomy(request: Request) -> dict[str, object]:
-    """Return the canonical 3-level bilingual (VI/EN) career industry taxonomy tree."""
+async def get_career_taxonomy(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Return the active 3-level bilingual (VI/EN) career taxonomy tree from Master Data."""
+    groups = await TaxonomyMasterService.get_public_tree(db)
     return build_success_envelope(
-        {"groups": get_taxonomy_tree_payload()},
+        {"groups": groups},
         request.state.request_id,
     )
 
