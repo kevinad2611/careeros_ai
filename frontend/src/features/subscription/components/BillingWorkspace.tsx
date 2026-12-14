@@ -6,8 +6,6 @@ import {
   CreditCard,
   Crown,
   Gauge,
-  Info,
-  Loader2,
   ShieldCheck,
   Sparkles,
   Zap,
@@ -16,14 +14,14 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getBillingDict, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { useCheckoutMutation, useSubscriptionStatusQuery } from "../hooks/use-subscription";
-import type { BillingTier, PaymentGateway, SubscriptionTier } from "../schemas";
+import { useSubscriptionStatusQuery } from "../hooks/use-subscription";
+import type { BillingTier, SubscriptionTier } from "../schemas";
 import { TierComparisonMatrix } from "./TierComparisonMatrix";
+import { VietcombankCheckoutCard } from "./VietcombankCheckoutCard";
 
 export function BillingWorkspace() {
   const { locale, isVi } = useI18n();
@@ -31,8 +29,6 @@ export function BillingWorkspace() {
   const dateLocale = isVi ? "vi-VN" : "en-US";
 
   const searchParams = useSearchParams();
-  const initialGateway: PaymentGateway =
-    searchParams.get("gateway") === "momo" ? "momo" : "vnpay";
   const rawTierParam = searchParams.get("tier");
   const initialTier: BillingTier =
     rawTierParam === "job_hunt_pass"
@@ -42,9 +38,7 @@ export function BillingWorkspace() {
         : "monthly_premium";
 
   const statusQuery = useSubscriptionStatusQuery();
-  const checkoutMutation = useCheckoutMutation();
   const [selectedTier, setSelectedTier] = useState<BillingTier>(initialTier);
-  const [gateway, setGateway] = useState<PaymentGateway>(initialGateway);
 
   const sub = statusQuery.data;
   const activeTier: SubscriptionTier = sub?.billing_tier ?? (sub?.plan === "premium" ? "monthly_premium" : "free");
@@ -56,23 +50,6 @@ export function BillingWorkspace() {
       setSelectedTier("professional");
     }
   }, [activeTier]);
-
-  const paymentMethods: { id: PaymentGateway; name: string; desc: string }[] = [
-    {
-      id: "vnpay",
-      name: "VNPay",
-      desc: isVi
-        ? "QR Ngân hàng, thẻ ATM nội địa, Visa / Mastercard"
-        : "Bank QR, domestic ATM cards, Visa / Mastercard",
-    },
-    {
-      id: "momo",
-      name: isVi ? "Ví MoMo" : "MoMo Wallet",
-      desc: isVi
-        ? "Thanh toán tức thì bằng ứng dụng ví điện tử MoMo"
-        : "Instant checkout with the MoMo e-wallet app",
-    },
-  ];
 
   if (statusQuery.isLoading) {
     return (
@@ -113,12 +90,6 @@ export function BillingWorkspace() {
   };
   const checkoutBlocked = isProfessional || tierRank[selectedTier] <= tierRank[activeTier];
   const usageHistory = sub?.recent_ai_usage ?? [];
-
-  function handleCheckout() {
-    const returnUrl =
-      typeof window !== "undefined" ? `${window.location.origin}/billing/result` : undefined;
-    checkoutMutation.mutate({ gateway, billing_tier: selectedTier, return_url: returnUrl });
-  }
 
   return (
     <div className="space-y-6">
@@ -416,74 +387,14 @@ export function BillingWorkspace() {
 
       <TierComparisonMatrix activeTier={activeTier} />
 
-      <Card className="border-primary/30">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base">{t.checkoutSectionTitle}</CardTitle>
-            <Badge variant="ai" className="font-mono">
-              {t.tierNames[selectedTier]} · {selectedPriceLabel}
-            </Badge>
-          </div>
-          {isJobHunt ? (
-            <p className="text-xs text-text-secondary">{t.upgradeFromJobHuntHint}</p>
-          ) : null}
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {sub?.sandbox_mode ? (
-            <div className="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary-soft px-3.5 py-2.5 text-xs text-foreground">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              <span>{t.sandboxNotice}</span>
-            </div>
-          ) : null}
-
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-              {t.gatewayLabel}
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {paymentMethods.map((method) => (
-                <button
-                  key={method.id}
-                  type="button"
-                  onClick={() => setGateway(method.id)}
-                  className={cn(
-                    "rounded-xl border p-3.5 text-left transition-all",
-                    gateway === method.id
-                      ? "border-primary bg-primary-soft ring-2 ring-primary/30"
-                      : "border-border bg-surface hover:border-primary/40",
-                  )}
-                >
-                  <p className="text-sm font-semibold text-foreground">{method.name}</p>
-                  <p className="mt-1 text-xs text-text-secondary">{method.desc}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            size="lg"
-            className="w-full"
-            disabled={checkoutBlocked || checkoutMutation.isPending}
-            onClick={handleCheckout}
-          >
-            {checkoutMutation.isPending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                {t.toasts.redirecting}
-              </>
-            ) : isProfessional ? (
-              isVi ? "Tài khoản đang ở gói Professional (cao nhất)" : "You are on Professional (highest tier)"
-            ) : checkoutBlocked ? (
-              isVi ? "Vui lòng chọn gói cao hơn để nâng cấp" : "Please select a higher tier to upgrade"
-            ) : gateway === "vnpay" ? (
-              t.payVnpay(selectedPriceLabel)
-            ) : (
-              t.payMomo(selectedPriceLabel)
-            )}
-          </Button>
-        </CardContent>
-      </Card>
+      <VietcombankCheckoutCard
+        selectedTier={selectedTier}
+        selectedTierLabel={t.tierNames[selectedTier]}
+        selectedPriceLabel={selectedPriceLabel}
+        checkoutBlocked={checkoutBlocked}
+        isProfessional={isProfessional}
+        upgradeHint={isJobHunt ? t.upgradeFromJobHuntHint : null}
+      />
 
       <Card>
         <CardHeader>

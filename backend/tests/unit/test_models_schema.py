@@ -1,11 +1,15 @@
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.core.database import Base
+from app.modules.admin import models as admin_models  # noqa: F401
 from app.modules.ai_gateway import models as ai_gateway_models  # noqa: F401
 from app.modules.analytics import models as analytics_models  # noqa: F401
 from app.modules.audit import models as audit_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.billing import models as billing_models  # noqa: F401
 from app.modules.career import models as career_models  # noqa: F401
+from app.modules.catalog import models as catalog_models  # noqa: F401
+from app.modules.i18n import models as i18n_models  # noqa: F401
 from app.modules.interview import models as interview_models  # noqa: F401
 from app.modules.learning import models as learning_models  # noqa: F401
 from app.modules.linkedin import models as linkedin_models  # noqa: F401
@@ -52,13 +56,34 @@ EXPECTED_TABLES = {
     # P8.13 Persisted JD Match history (2 tables, migration 013)
     "resume_jd_matches",
     "resume_jd_suggestions",
+    # CP-1.1 Enterprise Control Panel RBAC, Audit & Dynamic Config (8 tables, migration 014)
+    "roles",
+    "permissions",
+    "role_permissions",
+    "role_assignments",
+    "admin_audit_events",
+    "feature_flags",
+    "config_versions",
+    "approval_requests",
+    # CP-2.1 Plan Catalog Versioning, Entitlements & Quota Ledger (3 tables, migration 015)
+    "plan_versions",
+    "plan_entitlements",
+    "quota_reservations",
+    # CP-3.1 Vietcombank P0 Payment Orchestration & Reconciliation (4 tables, migration 016)
+    "orders",
+    "payment_attempts",
+    "payment_webhook_inbox",
+    "reconciliation_items",
+    # CP-4.1 Bilingual Content Engine (2 tables, migration 017)
+    "localized_content",
+    "translation_jobs",
 }
 
 
 def test_all_16_ddd_tables_registered() -> None:
     registered = set(Base.metadata.tables.keys())
     assert registered == EXPECTED_TABLES
-    assert len(registered) == 32
+    assert len(registered) == 49
 
 
 def test_every_table_uses_uuid_primary_key_and_utc_created_at() -> None:

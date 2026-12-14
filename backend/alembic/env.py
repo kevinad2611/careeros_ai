@@ -10,11 +10,15 @@ from app.core.config import get_settings
 from app.core.database import Base, normalize_async_database_url
 
 # Import all modular monolith models to register all tables on Base.metadata
+from app.modules.admin import models as admin_models  # noqa: F401
 from app.modules.ai_gateway import models as ai_gateway_models  # noqa: F401
 from app.modules.analytics import models as analytics_models  # noqa: F401
 from app.modules.audit import models as audit_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.billing import models as billing_models  # noqa: F401
 from app.modules.career import models as career_models  # noqa: F401
+from app.modules.catalog import models as catalog_models  # noqa: F401
+from app.modules.i18n import models as i18n_models  # noqa: F401
 from app.modules.interview import models as interview_models  # noqa: F401
 from app.modules.learning import models as learning_models  # noqa: F401
 from app.modules.linkedin import models as linkedin_models  # noqa: F401

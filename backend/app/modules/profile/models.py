@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     ForeignKey,
     Index,
@@ -23,6 +24,10 @@ from app.core.database import Base, CreatedAtMixin, TimestampMixin, UUIDPrimaryK
 class UserProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "user_profiles"
     __table_args__ = (
+        CheckConstraint(
+            "preferred_locale IN ('vi', 'en')",
+            name="ck_user_profiles_preferred_locale",
+        ),
         Index(
             "idx_user_profiles_taxonomy",
             "industry_group_code",
@@ -55,6 +60,18 @@ class UserProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
         default=0,
         server_default=text("0"),
+    )
+    preferred_locale: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="vi",
+        server_default=text("'vi'"),
+    )
+    bilingual_auto_translate_consent: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
     )
 
 

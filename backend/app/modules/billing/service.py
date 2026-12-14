@@ -1,0 +1,719 @@
+import secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from fastapi import status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, get_settings
+from app.core.exceptions import AppException
+from app.modules.admin.models import FeatureFlag
+from app.modules.admin.rbac import AdminContext, record_admin_audit
+from app.modules.auth.models import User
+from app.modules.billing.adapters import GATEWAY_ADAPTERS, get_gateway_adapter
+from app.modules.billing.models import Order, PaymentAttempt, ReconciliationItem
+from app.modules.billing.schemas import (
+    BankTransferInstruction,
+    CreateOrderRequest,
+    GatewayOptionResponse,
+    OrderResponse,
+    ReconciliationItemResponse,
+    ReconciliationVerifyRequest,
+    RefundOrderRequest,
+)
+from app.modules.catalog.models import PlanVersion
+from app.modules.catalog.service import PlanCatalogService
+from app.modules.subscription.models import Payment, Subscription
+
+
+class BillingService:
+    """Commercial Order, Vietcombank P0 Bank Transfer & 2-Step Finance Reconciliation Service."""
+
+    @staticmethod
+    async def is_gateway_enabled(db: AsyncSession, gateway_code: str) -> bool:
+        adapter = get_gateway_adapter(gateway_code)
+        if adapter is None:
+            return False
+        flag = await db.scalar(select(FeatureFlag).where(FeatureFlag.key == adapter.flag_key))
+        if flag is None:
+            # CR-CP-002: Vietcombank is P0 default enabled; all other gateways OFF by default
+            return gateway_code == "vietcombank"
+        return bool(flag.is_enabled)
+
+    @staticmethod
+    async def list_gateways(
+        db: AsyncSession,
+        *,
+        only_enabled: bool = True,
+        settings: Settings | None = None,
+    ) -> list[GatewayOptionResponse]:
+        cfg = settings or get_settings()
+        items: list[GatewayOptionResponse] = []
+        for code, adapter in GATEWAY_ADAPTERS.items():
+            enabled = await BillingService.is_gateway_enabled(db, code)
+            if only_enabled and not enabled:
+                continue
+            items.append(
+                GatewayOptionResponse(
+                    gateway_code=code,
+                    display_name_vi=adapter.display_name_vi,
+                    display_name_en=adapter.display_name_en,
+                    enabled=enabled,
+                    is_primary=adapter.is_primary,
+                    bank_config_ready=adapter.is_bank_config_ready(cfg),
+                    description_vi=adapter.description_vi,
+                    description_en=adapter.description_en,
+                )
+            )
+        return items
+
+    @staticmethod
+    def _build_bank_instruction(
+        order: Order,
+        attempt: PaymentAttempt | None,
+    ) -> BankTransferInstruction | None:
+        if order.gateway_code != "vietcombank":
+            return None
+        snap = (attempt.bank_snapshot if attempt else {}) or {}
+        ready = bool(snap.get("bank_config_ready", False))
+        return BankTransferInstruction(
+            bank_name=str(
+                snap.get("bank_name") or "Vietcombank (Ngân hàng TMCP Ngoại thương Việt Nam)"
+            ),
+            bank_bin=str(snap.get("bank_bin") or ""),
+            account_number=str(snap.get("account_number") or ""),
+            account_name=str(snap.get("account_name") or ""),
+            branch=str(snap.get("branch") or ""),
+            amount_vnd=int(order.amount_vnd),
+            payment_reference=order.payment_reference,
+            qr_image_url=attempt.qr_payload if attempt else None,
+            bank_config_ready=ready,
+            config_warning_vi=(
+                None
+                if ready
+                else "Thông tin tài khoản Vietcombank chưa được cấu hình trong biến môi trường "
+                "bảo mật (VCB_BANK_BIN, VCB_ACCOUNT_NUMBER, VCB_ACCOUNT_NAME)."
+            ),
+            config_warning_en=(
+                None
+                if ready
+                else "Vietcombank beneficiary secrets (VCB_BANK_BIN, VCB_ACCOUNT_NUMBER, "
+                "VCB_ACCOUNT_NAME) are not yet configured in this environment."
+            ),
+        )
+
+    @staticmethod
+    def _map_order(order: Order, attempt: PaymentAttempt | None) -> OrderResponse:
+        return OrderResponse(
+            id=order.id,
+            order_code=order.order_code,
+            user_id=order.user_id,
+            plan_version_id=order.plan_version_id,
+            plan_code=order.plan_code,
+            amount_vnd=int(order.amount_vnd),
+            currency=order.currency,
+            gateway_code=order.gateway_code,
+            payment_reference=order.payment_reference,
+            status=order.status,
+            expires_at=order.expires_at,
+            paid_at=order.paid_at,
+            created_at=order.created_at,
+            bank_instruction=BillingService._build_bank_instruction(order, attempt),
+        )
+
+    @staticmethod
+    async def create_order(
+        db: AsyncSession,
+        *,
+        user: User,
+        req: CreateOrderRequest,
+        settings: Settings | None = None,
+    ) -> OrderResponse:
+        cfg = settings or get_settings()
+        gateway_code = req.gateway_code.strip().lower()
+        adapter = get_gateway_adapter(gateway_code)
+        if adapter is None:
+            raise AppException(
+                code="GATEWAY_NOT_SUPPORTED",
+                message=f"Unsupported payment gateway '{gateway_code}'.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not await BillingService.is_gateway_enabled(db, gateway_code):
+            raise AppException(
+                code="GATEWAY_DISABLED",
+                message=(
+                    f"Payment gateway '{gateway_code}' is disabled by Control Panel policy "
+                    "(CR-CP-002)."
+                ),
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        # Ensure baseline v1 published plans exist
+        await PlanCatalogService.ensure_default_plans_seeded(db)
+
+        plan_version = await db.scalar(
+            select(PlanVersion)
+            .where(
+                PlanVersion.plan_code == req.plan_code,
+                PlanVersion.status == "published",
+            )
+            .order_by(PlanVersion.version_number.desc())
+        )
+        if plan_version is None:
+            raise AppException(
+                code="PLAN_NOT_FOUND",
+                message=f"No published plan version found for '{req.plan_code}'.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if int(plan_version.price_vnd) <= 0:
+            raise AppException(
+                code="FREE_PLAN_NO_CHECKOUT",
+                message="Free plan does not require a payment order.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        idem_key = (req.idempotency_key or f"ord-{user.id}-{uuid.uuid4().hex}").strip()
+        existing_attempt = await db.scalar(
+            select(PaymentAttempt).where(PaymentAttempt.idempotency_key == idem_key)
+        )
+        if existing_attempt is not None:
+            existing_order = await db.scalar(
+                select(Order).where(
+                    Order.id == existing_attempt.order_id,
+                    Order.user_id == user.id,
+                )
+            )
+            if existing_order is not None:
+                return BillingService._map_order(existing_order, existing_attempt)
+
+        now = datetime.now(UTC)
+        short_token = secrets.token_hex(4).upper()
+        order_code = f"ORD-{now.strftime('%Y%m%d')}-{short_token}"
+        payment_reference = f"COS{short_token}"
+        expires_at = now + timedelta(minutes=max(5, int(cfg.vcb_order_expiry_minutes)))
+
+        order = Order(
+            id=uuid.uuid4(),
+            order_code=order_code,
+            user_id=user.id,
+            plan_version_id=plan_version.id,
+            plan_code=plan_version.plan_code,
+            amount_vnd=int(plan_version.price_vnd),
+            currency=plan_version.currency,
+            gateway_code=gateway_code,
+            payment_reference=payment_reference,
+            status="pending",
+            expires_at=expires_at,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(order)
+        await db.flush()
+
+        init_result = adapter.create_payment(
+            order_code=order_code,
+            amount_vnd=int(order.amount_vnd),
+            payment_reference=payment_reference,
+            settings=cfg,
+        )
+        attempt = PaymentAttempt(
+            id=uuid.uuid4(),
+            order_id=order.id,
+            gateway_code=gateway_code,
+            idempotency_key=idem_key,
+            amount_vnd=int(order.amount_vnd),
+            status="pending",
+            provider_txn_id=init_result.provider_txn_id,
+            qr_payload=init_result.qr_payload,
+            bank_snapshot=init_result.bank_snapshot,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(attempt)
+        await db.flush()
+
+        if gateway_code == "vietcombank":
+            rec = ReconciliationItem(
+                id=uuid.uuid4(),
+                order_id=order.id,
+                payment_attempt_id=attempt.id,
+                gateway_code=gateway_code,
+                expected_amount_vnd=int(order.amount_vnd),
+                expected_reference=payment_reference,
+                beneficiary_matched=False,
+                status="pending",
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(rec)
+
+        await db.commit()
+        return BillingService._map_order(order, attempt)
+
+    @staticmethod
+    async def get_user_order(
+        db: AsyncSession,
+        *,
+        user: User,
+        order_id: uuid.UUID,
+    ) -> OrderResponse:
+        order = await db.scalar(
+            select(Order).where(Order.id == order_id, Order.user_id == user.id)
+        )
+        if order is None:
+            raise AppException(
+                code="ORDER_NOT_FOUND",
+                message="Order not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        now = datetime.now(UTC)
+        if order.status == "pending" and order.expires_at and order.expires_at < now:
+            order.status = "expired"
+            order.updated_at = now
+            await db.commit()
+
+        attempt = await db.scalar(
+            select(PaymentAttempt)
+            .where(PaymentAttempt.order_id == order.id)
+            .order_by(PaymentAttempt.created_at.desc())
+        )
+        return BillingService._map_order(order, attempt)
+
+    @staticmethod
+    async def list_user_orders(db: AsyncSession, *, user: User) -> list[OrderResponse]:
+        orders = (
+            await db.scalars(
+                select(Order)
+                .where(Order.user_id == user.id)
+                .order_by(Order.created_at.desc())
+                .limit(50)
+            )
+        ).all()
+        now = datetime.now(UTC)
+        mutated = False
+        results: list[OrderResponse] = []
+        for order in orders:
+            if order.status == "pending" and order.expires_at and order.expires_at < now:
+                order.status = "expired"
+                order.updated_at = now
+                mutated = True
+            attempt = await db.scalar(
+                select(PaymentAttempt)
+                .where(PaymentAttempt.order_id == order.id)
+                .order_by(PaymentAttempt.created_at.desc())
+            )
+            results.append(BillingService._map_order(order, attempt))
+        if mutated:
+            await db.commit()
+        return results
+
+    @staticmethod
+    async def _map_reconciliation(
+        db: AsyncSession,
+        item: ReconciliationItem,
+    ) -> ReconciliationItemResponse:
+        order = await db.scalar(select(Order).where(Order.id == item.order_id))
+        user_email: str | None = None
+        if order is not None:
+            user_email = await db.scalar(select(User.email).where(User.id == order.user_id))
+        return ReconciliationItemResponse(
+            id=item.id,
+            order_id=item.order_id,
+            order_code=order.order_code if order else "",
+            plan_code=order.plan_code if order else "",
+            order_status=order.status if order else "unknown",
+            user_email=user_email,
+            payment_attempt_id=item.payment_attempt_id,
+            gateway_code=item.gateway_code,
+            bank_txn_id=item.bank_txn_id,
+            expected_amount_vnd=int(item.expected_amount_vnd),
+            received_amount_vnd=item.received_amount_vnd,
+            expected_reference=item.expected_reference,
+            received_reference=item.received_reference,
+            beneficiary_matched=bool(item.beneficiary_matched),
+            mismatch_reason=item.mismatch_reason,
+            status=item.status,
+            submitted_by=item.submitted_by,
+            resolved_by=item.resolved_by,
+            resolution_note=item.resolution_note,
+            resolved_at=item.resolved_at,
+            created_at=item.created_at,
+            updated_at=item.updated_at,
+        )
+
+    @staticmethod
+    async def list_reconciliations(
+        db: AsyncSession,
+        *,
+        status_filter: str | None = None,
+    ) -> list[ReconciliationItemResponse]:
+        stmt = select(ReconciliationItem).order_by(ReconciliationItem.created_at.desc()).limit(100)
+        if status_filter:
+            stmt = stmt.where(ReconciliationItem.status == status_filter)
+        rows = (await db.scalars(stmt)).all()
+        return [await BillingService._map_reconciliation(db, row) for row in rows]
+
+    @staticmethod
+    async def verify_reconciliation(
+        db: AsyncSession,
+        *,
+        actor: AdminContext,
+        item_id: uuid.UUID,
+        req: ReconciliationVerifyRequest,
+    ) -> ReconciliationItemResponse:
+        """Step 1 of 2-step Finance Verification: match bank statement vs Order."""
+        item = await db.scalar(select(ReconciliationItem).where(ReconciliationItem.id == item_id))
+        if item is None:
+            raise AppException(
+                code="RECONCILIATION_NOT_FOUND",
+                message="Reconciliation item not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if item.status in {"approved", "refunded"}:
+            raise AppException(
+                code="RECONCILIATION_ALREADY_FINAL",
+                message=f"Reconciliation item is already '{item.status}'.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        dup = await db.scalar(
+            select(ReconciliationItem).where(
+                ReconciliationItem.bank_txn_id == req.bank_txn_id.strip(),
+                ReconciliationItem.id != item.id,
+            )
+        )
+        if dup is not None:
+            raise AppException(
+                code="DUPLICATE_BANK_TXN",
+                message="This bank transaction ID was already used on another reconciliation item.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        adapter = get_gateway_adapter(item.gateway_code)
+        assert adapter is not None
+        ok, mismatch_reason = adapter.reconcile(
+            expected_amount_vnd=int(item.expected_amount_vnd),
+            received_amount_vnd=int(req.received_amount_vnd),
+            expected_reference=item.expected_reference,
+            received_reference=req.received_reference,
+            beneficiary_matched=req.beneficiary_matched,
+        )
+
+        now = datetime.now(UTC)
+        before_status = item.status
+        item.bank_txn_id = req.bank_txn_id.strip()
+        item.received_amount_vnd = int(req.received_amount_vnd)
+        item.received_reference = req.received_reference.strip()
+        item.beneficiary_matched = bool(req.beneficiary_matched)
+        item.submitted_by = actor.user.id
+        item.resolution_note = req.note
+        item.updated_at = now
+
+        if ok:
+            item.status = "matched"
+            item.mismatch_reason = None
+        else:
+            item.status = "mismatch"
+            item.mismatch_reason = mismatch_reason
+
+        await record_admin_audit(
+            db,
+            actor=actor.user,
+            actor_roles=sorted(actor.roles),
+            action="billing.reconciliation.verified",
+            resource_type="reconciliation_item",
+            resource_id=str(item.id),
+            before={"status": before_status},
+            after={
+                "status": item.status,
+                "bank_txn_id": item.bank_txn_id,
+                "received_amount_vnd": item.received_amount_vnd,
+                "mismatch_reason": item.mismatch_reason,
+            },
+            reason=req.note,
+        )
+        await db.commit()
+        return await BillingService._map_reconciliation(db, item)
+
+    @staticmethod
+    async def approve_reconciliation(
+        db: AsyncSession,
+        *,
+        actor: AdminContext,
+        item_id: uuid.UUID,
+        note: str | None = None,
+    ) -> ReconciliationItemResponse:
+        """Step 2 of 2-step Finance Verification: idempotently activate subscription."""
+        item = await db.scalar(select(ReconciliationItem).where(ReconciliationItem.id == item_id))
+        if item is None:
+            raise AppException(
+                code="RECONCILIATION_NOT_FOUND",
+                message="Reconciliation item not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        order = await db.scalar(
+            select(Order).where(Order.id == item.order_id).with_for_update()
+        )
+        if order is None:
+            raise AppException(
+                code="ORDER_NOT_FOUND",
+                message="Associated order not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        # CR-CP-002 (b): Idempotent guard — approving an already-paid order NEVER grants twice
+        if order.status == "paid" and item.status == "approved":
+            return await BillingService._map_reconciliation(db, item)
+
+        if item.status != "matched":
+            raise AppException(
+                code="RECONCILIATION_NOT_MATCHED",
+                message=(
+                    f"Cannot approve reconciliation in status '{item.status}'. "
+                    "Bank transfer must pass amount, reference & beneficiary matching first."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        plan_version = await db.scalar(
+            select(PlanVersion).where(PlanVersion.id == order.plan_version_id)
+        )
+        if plan_version is None:
+            raise AppException(
+                code="PLAN_VERSION_NOT_FOUND",
+                message="Plan version snapshot missing.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        now = datetime.now(UTC)
+        order.status = "paid"
+        order.paid_at = now
+        order.updated_at = now
+
+        if item.payment_attempt_id is not None:
+            attempt = await db.scalar(
+                select(PaymentAttempt).where(PaymentAttempt.id == item.payment_attempt_id)
+            )
+            if attempt is not None:
+                attempt.status = "succeeded"
+                attempt.provider_txn_id = item.bank_txn_id
+                attempt.updated_at = now
+
+        item.status = "approved"
+        item.resolved_by = actor.user.id
+        item.resolved_at = now
+        if note:
+            item.resolution_note = note
+        item.updated_at = now
+
+        # Activate/extend Subscription strictly once
+        sub = await db.scalar(
+            select(Subscription).where(Subscription.user_id == order.user_id).with_for_update()
+        )
+        duration_days = max(1, int(plan_version.duration_days or 30))
+        if sub is None:
+            sub = Subscription(
+                id=uuid.uuid4(),
+                user_id=order.user_id,
+                plan="premium",
+                billing_tier=plan_version.plan_code,
+                status="active",
+                ai_quota_limit=plan_version.ai_quota_limit,
+                started_at=now,
+                expires_at=now + timedelta(days=duration_days),
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(sub)
+            await db.flush()
+        else:
+            base_expiry = (
+                sub.expires_at
+                if (sub.expires_at is not None and sub.expires_at > now)
+                else now
+            )
+            sub.plan = "premium"
+            sub.billing_tier = plan_version.plan_code
+            sub.status = "active"
+            sub.ai_quota_limit = plan_version.ai_quota_limit
+            sub.expires_at = base_expiry + timedelta(days=duration_days)
+            sub.updated_at = now
+
+        # Record mirrored historical Payment row for unified Admin KPIs & user billing history
+        legacy_idem = f"vcb-order-{order.id}"
+        existing_payment = await db.scalar(
+            select(Payment).where(Payment.idempotency_key == legacy_idem)
+        )
+        if existing_payment is None:
+            db.add(
+                Payment(
+                    id=uuid.uuid4(),
+                    user_id=order.user_id,
+                    subscription_id=sub.id,
+                    gateway=order.gateway_code,
+                    transaction_id=item.bank_txn_id or order.order_code,
+                    idempotency_key=legacy_idem,
+                    amount=int(order.amount_vnd),
+                    currency=order.currency[:3],
+                    status="succeeded",
+                    paid_at=now,
+                    raw_payload={
+                        "order_id": str(order.id),
+                        "order_code": order.order_code,
+                        "payment_reference": order.payment_reference,
+                        "plan_code": order.plan_code,
+                        "bank_txn_id": item.bank_txn_id,
+                    },
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+
+        await record_admin_audit(
+            db,
+            actor=actor.user,
+            actor_roles=sorted(actor.roles),
+            action="billing.reconciliation.approved",
+            resource_type="order",
+            resource_id=str(order.id),
+            before={"order_status": "pending", "reconciliation_status": "matched"},
+            after={
+                "order_status": "paid",
+                "reconciliation_status": "approved",
+                "plan_code": order.plan_code,
+                "amount_vnd": int(order.amount_vnd),
+                "bank_txn_id": item.bank_txn_id,
+            },
+            reason=note,
+        )
+        await db.commit()
+        return await BillingService._map_reconciliation(db, item)
+
+    @staticmethod
+    async def reject_reconciliation(
+        db: AsyncSession,
+        *,
+        actor: AdminContext,
+        item_id: uuid.UUID,
+        note: str | None = None,
+    ) -> ReconciliationItemResponse:
+        item = await db.scalar(select(ReconciliationItem).where(ReconciliationItem.id == item_id))
+        if item is None:
+            raise AppException(
+                code="RECONCILIATION_NOT_FOUND",
+                message="Reconciliation item not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if item.status == "approved":
+            raise AppException(
+                code="RECONCILIATION_ALREADY_APPROVED",
+                message="Cannot reject an already approved reconciliation; use refund instead.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        now = datetime.now(UTC)
+        before_status = item.status
+        item.status = "rejected"
+        item.resolved_by = actor.user.id
+        item.resolved_at = now
+        if note:
+            item.resolution_note = note
+        item.updated_at = now
+
+        order = await db.scalar(select(Order).where(Order.id == item.order_id))
+        if order is not None and order.status == "pending":
+            order.status = "disputed"
+            order.updated_at = now
+
+        await record_admin_audit(
+            db,
+            actor=actor.user,
+            actor_roles=sorted(actor.roles),
+            action="billing.reconciliation.rejected",
+            resource_type="reconciliation_item",
+            resource_id=str(item.id),
+            before={"status": before_status},
+            after={"status": "rejected"},
+            reason=note,
+        )
+        await db.commit()
+        return await BillingService._map_reconciliation(db, item)
+
+    @staticmethod
+    async def refund_order(
+        db: AsyncSession,
+        *,
+        actor: AdminContext,
+        order_id: uuid.UUID,
+        req: RefundOrderRequest,
+    ) -> OrderResponse:
+        order = await db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+        if order is None:
+            raise AppException(
+                code="ORDER_NOT_FOUND",
+                message="Order not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if order.status != "paid":
+            raise AppException(
+                code="ORDER_NOT_REFUNDABLE",
+                message=f"Only paid orders can be refunded (current status: '{order.status}').",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        now = datetime.now(UTC)
+        order.status = "refunded"
+        order.updated_at = now
+
+        attempt = await db.scalar(
+            select(PaymentAttempt)
+            .where(PaymentAttempt.order_id == order.id)
+            .order_by(PaymentAttempt.created_at.desc())
+        )
+        if attempt is not None:
+            attempt.status = "refunded"
+            attempt.updated_at = now
+
+        rec = await db.scalar(
+            select(ReconciliationItem).where(ReconciliationItem.order_id == order.id)
+        )
+        if rec is not None:
+            rec.status = "refunded"
+            rec.resolved_by = actor.user.id
+            rec.resolved_at = now
+            rec.resolution_note = req.reason
+            rec.updated_at = now
+
+        legacy_payment = await db.scalar(
+            select(Payment).where(Payment.idempotency_key == f"vcb-order-{order.id}")
+        )
+        if legacy_payment is not None:
+            legacy_payment.status = "refunded"
+            legacy_payment.updated_at = now
+
+        sub = await db.scalar(
+            select(Subscription).where(Subscription.user_id == order.user_id).with_for_update()
+        )
+        if sub is not None and sub.billing_tier == order.plan_code:
+            sub.plan = "free"
+            sub.billing_tier = "free"
+            sub.ai_quota_limit = 5
+            sub.expires_at = None
+            sub.updated_at = now
+
+        await record_admin_audit(
+            db,
+            actor=actor.user,
+            actor_roles=sorted(actor.roles),
+            action="billing.order.refunded",
+            resource_type="order",
+            resource_id=str(order.id),
+            before={"status": "paid"},
+            after={"status": "refunded", "amount_vnd": int(order.amount_vnd)},
+            reason=req.reason,
+        )
+        await db.commit()
+        return BillingService._map_order(order, attempt)

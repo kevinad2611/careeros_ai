@@ -12,6 +12,7 @@ const PROTECTED_PREFIXES = [
   "/analytics",
   "/referral",
   "/billing",
+  "/admin",
 ];
 
 const SESSION_COOKIE_NAME = "careeros_has_session";
@@ -49,5 +50,6 @@ export const config = {
     "/analytics/:path*",
     "/referral/:path*",
     "/billing/:path*",
+    "/admin/:path*",
   ],
 };

@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     free_monthly_ai_quota: int = 5
     ai_quota_enforced: bool = True
     premium_price_vnd: int = 99000
+    # Vietcombank Bank Transfer (P0) — loaded strictly from secrets, NEVER hardcoded
+    vcb_bank_bin: str = ""
+    vcb_account_number: str = ""
+    vcb_account_name: str = ""
+    vcb_branch: str = ""
+    vcb_order_expiry_minutes: int = 30
     vnpay_tmn_code: str = ""
     vnpay_hash_secret: str = ""
     vnpay_payment_url: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"

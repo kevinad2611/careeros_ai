@@ -1,5 +1,6 @@
 export { I18nProvider, useI18n } from "./context";
 export { DEFAULT_LOCALE, LOCALE_COOKIE_NAME, normalizeLocale, type Locale } from "./types";
+export { getAdminDict } from "./dictionaries/admin";
 export { getAuthDict } from "./dictionaries/auth";
 export { getBillingDict } from "./dictionaries/billing";
 export { getCareerDict } from "./dictionaries/career";
