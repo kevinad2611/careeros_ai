@@ -142,17 +142,29 @@ export const resumeGenerateFromProfileSchema = z.object({
   created_at: z.string(),
 });
 
+export const jdSyncSectionSchema = z.enum(["summary", "experience"]);
+export const jdSyncModeSchema = z.enum(["replace", "append"]);
+
 export const jdRewriteSuggestionSchema = z.object({
+  id: z.string(),
   section: z.string(),
   current_excerpt: z.string(),
   suggested_rewrite: z.string(),
   reason: z.string(),
+  target_profile_section: jdSyncSectionSchema.nullable().optional(),
+  target_item_id: z.string().nullable().optional(),
+  target_label: z.string().nullable().optional(),
+  sync_status: z.enum(["unsynced", "synced"]).default("unsynced"),
+  sync_mode: jdSyncModeSchema.nullable().optional(),
+  synced_at: z.string().nullable().optional(),
 });
 
 export const resumeJdMatchSchema = z.object({
+  match_id: z.string(),
   resume_id: z.string(),
   file_name: z.string(),
   job_title: z.string().nullable().optional(),
+  job_description: z.string().nullable().optional(),
   match_score: z.number().int().min(0).max(100),
   summary: z.string(),
   matched_keywords: z.array(z.string()),
@@ -161,6 +173,17 @@ export const resumeJdMatchSchema = z.object({
   language: z.enum(["vi", "en"]),
   model_used: z.string(),
   latency_ms: z.number().int(),
+  created_at: z.string(),
+});
+
+export const resumeJdMatchListSchema = z.array(resumeJdMatchSchema);
+
+export const jdSuggestionSyncResponseSchema = z.object({
+  suggestion: jdRewriteSuggestionSchema,
+  target_section: jdSyncSectionSchema,
+  target_label: z.string(),
+  mode: jdSyncModeSchema,
+  replaced_excerpt: z.boolean(),
 });
 
 export type ResumeAnalysis = z.infer<typeof resumeAnalysisSchema>;
@@ -169,4 +192,8 @@ export type ResumeListItem = z.infer<typeof resumeListItemSchema>;
 export type ResumeDetail = z.infer<typeof resumeDetailResponseSchema>;
 export type GeneratedCvDocument = z.infer<typeof generatedCvDocumentSchema>;
 export type ResumeGenerateFromProfileResponse = z.infer<typeof resumeGenerateFromProfileSchema>;
+export type JDSyncSection = z.infer<typeof jdSyncSectionSchema>;
+export type JDSyncMode = z.infer<typeof jdSyncModeSchema>;
+export type JDSuggestionRecord = z.infer<typeof jdRewriteSuggestionSchema>;
 export type ResumeJDMatchResponse = z.infer<typeof resumeJdMatchSchema>;
+export type JDSuggestionSyncResponse = z.infer<typeof jdSuggestionSyncResponseSchema>;

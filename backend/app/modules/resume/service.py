@@ -14,6 +14,7 @@ from app.modules.ai_gateway.schemas import AIFeature, PromptSpec
 from app.modules.ai_gateway.service import AIGatewayService
 from app.modules.audit.service import AuditService
 from app.modules.auth.models import User
+from app.modules.profile.models import Experience, UserProfile
 from app.modules.profile.service import ProfileService
 from app.modules.profile.taxonomy import format_taxonomy_path
 from app.modules.resume.cv_builder import (
@@ -25,7 +26,13 @@ from app.modules.resume.cv_builder import (
     render_ats_cv_docx,
     render_ats_cv_pdf,
 )
-from app.modules.resume.models import CoverLetter, Resume, ResumeAnalysis
+from app.modules.resume.models import (
+    CoverLetter,
+    Resume,
+    ResumeAnalysis,
+    ResumeJDMatch,
+    ResumeJDSuggestion,
+)
 from app.modules.resume.parser import validate_and_parse_resume
 from app.modules.resume.schemas import (
     ATSAnalysisLLMOutput,
@@ -35,6 +42,11 @@ from app.modules.resume.schemas import (
     CoverLetterTone,
     GeneratedCVLLMOutput,
     JDMatchLLMOutput,
+    JDSuggestionRecord,
+    JDSuggestionSyncRequest,
+    JDSuggestionSyncResponse,
+    JDSyncMode,
+    JDSyncSection,
     LanguageRepairLLMOutput,
     RecommendationItem,
     ResumeAnalysisResponse,
@@ -46,6 +58,109 @@ from app.modules.resume.schemas import (
     ResumeUploadResponse,
     ScoreBreakdown,
 )
+
+BIO_MAX_LEN = 3000
+EXPERIENCE_DESC_MAX_LEN = 4000
+_SUMMARY_SECTION_HINTS = (
+    "summary",
+    "profile",
+    "about",
+    "objective",
+    "tóm tắt",
+    "giới thiệu",
+    "mục tiêu",
+    "tổng quan",
+)
+_EXPERIENCE_SECTION_HINTS = ("experience", "work", "employment", "kinh nghiệm", "công việc")
+
+
+def _normalize_for_match(value: str) -> str:
+    lowered = unicodedata.normalize("NFC", value).lower()
+    lowered = re.sub(r"^[\s\-\u2022*–—]+", "", lowered, flags=re.MULTILINE)
+    return re.sub(r"\s+", " ", lowered).strip()
+
+
+def _experience_label(exp: Experience) -> str:
+    return f"{exp.position} @ {exp.company}"[:320]
+
+
+def _token_overlap(a: str, b: str) -> float:
+    tokens_a = {t for t in re.findall(r"\w+", a) if len(t) > 2}
+    tokens_b = {t for t in re.findall(r"\w+", b) if len(t) > 2}
+    if not tokens_a or not tokens_b:
+        return 0.0
+    return len(tokens_a & tokens_b) / len(tokens_a)
+
+
+def resolve_jd_suggestion_target(
+    section: str,
+    current_excerpt: str,
+    experiences: list[Experience],
+) -> tuple[JDSyncSection | None, uuid.UUID | None, str | None]:
+    """Deterministically map a rewrite suggestion to a Profile section (zero AI cost).
+
+    Returns (section, item_id, label). Uncertain matches return (None, None, None)
+    so the user explicitly picks the destination before syncing.
+    """
+    norm_section = _normalize_for_match(section)
+    norm_excerpt = _normalize_for_match(current_excerpt)
+
+    # 1. Exact / substring match against an experience description
+    if norm_excerpt:
+        for exp in experiences:
+            desc = _normalize_for_match(exp.description or "")
+            if desc and (norm_excerpt in desc or (len(desc) >= 20 and desc in norm_excerpt)):
+                return JDSyncSection.EXPERIENCE, exp.id, _experience_label(exp)
+
+    # 2. Strong token overlap with a single experience (>= 60%)
+    if norm_excerpt and experiences:
+        scored = sorted(
+            (
+                (_token_overlap(norm_excerpt, _normalize_for_match(exp.description or "")), exp)
+                for exp in experiences
+            ),
+            key=lambda pair: pair[0],
+            reverse=True,
+        )
+        best_score, best_exp = scored[0]
+        runner_up = scored[1][0] if len(scored) > 1 else 0.0
+        if best_score >= 0.6 and best_score - runner_up >= 0.15:
+            return JDSyncSection.EXPERIENCE, best_exp.id, _experience_label(best_exp)
+
+    # 3. Section name hints
+    if any(hint in norm_section for hint in _SUMMARY_SECTION_HINTS):
+        return JDSyncSection.SUMMARY, None, None
+    if any(hint in norm_section for hint in _EXPERIENCE_SECTION_HINTS) and len(experiences) == 1:
+        only = experiences[0]
+        return JDSyncSection.EXPERIENCE, only.id, _experience_label(only)
+
+    return None, None, None
+
+
+def apply_jd_rewrite(
+    existing: str | None,
+    current_excerpt: str,
+    suggested_rewrite: str,
+    mode: JDSyncMode,
+) -> tuple[str, bool]:
+    """Return (new_text, replaced_excerpt_in_place).
+
+    - REPLACE: swap the exact excerpt in place when found; otherwise replace the whole field.
+    - APPEND: add the rewrite as a new line at the end (never removes existing content).
+    """
+    base = (existing or "").rstrip()
+    rewrite = suggested_rewrite.strip()
+    if mode == JDSyncMode.APPEND:
+        if not base:
+            return rewrite, False
+        if _normalize_for_match(rewrite) in _normalize_for_match(base):
+            return base, False
+        return f"{base}\n{rewrite}", False
+
+    excerpt = current_excerpt.strip()
+    if excerpt and excerpt in base:
+        return base.replace(excerpt, rewrite, 1), True
+    return rewrite, False
 
 
 def _slugify_filename(name: str) -> str:
@@ -756,20 +871,328 @@ class ResumeService:
                 "model_used": gateway_res.model,
             },
         )
-        await db.commit()
+        experiences = list(
+            (
+                await db.scalars(
+                    select(Experience)
+                    .where(Experience.user_id == user.id)
+                    .order_by(Experience.sort_order)
+                )
+            ).all()
+        )
 
-        return ResumeJDMatchResponse(
+        match_row = ResumeJDMatch(
+            id=uuid.uuid4(),
+            user_id=user.id,
             resume_id=resume.id,
-            file_name=resume.file_name,
             job_title=payload.job_title,
+            job_description=payload.job_description,
+            language=payload.language.value,
             match_score=out.match_score,
             summary=out.summary,
-            matched_keywords=out.matched_keywords,
-            missing_keywords=out.missing_keywords,
-            rewrite_suggestions=out.rewrite_suggestions,
-            language=payload.language,
+            matched_keywords=list(out.matched_keywords),
+            missing_keywords=list(out.missing_keywords),
             model_used=gateway_res.model,
             latency_ms=gateway_res.latency_ms,
+        )
+        db.add(match_row)
+        await db.flush()
+
+        suggestion_rows: list[ResumeJDSuggestion] = []
+        for idx, item in enumerate(out.rewrite_suggestions):
+            target_section, target_item_id, target_label = resolve_jd_suggestion_target(
+                item.section, item.current_excerpt, experiences
+            )
+            row = ResumeJDSuggestion(
+                id=uuid.uuid4(),
+                match_id=match_row.id,
+                user_id=user.id,
+                sort_order=idx,
+                section=item.section,
+                current_excerpt=item.current_excerpt,
+                suggested_rewrite=item.suggested_rewrite,
+                reason=item.reason,
+                target_profile_section=target_section.value if target_section else None,
+                target_item_id=target_item_id,
+                target_label=target_label,
+                sync_status="unsynced",
+            )
+            db.add(row)
+            suggestion_rows.append(row)
+
+        await db.commit()
+
+        return self._map_jd_match(
+            match_row,
+            suggestion_rows,
+            file_name=resume.file_name,
+            created_at=datetime.now(UTC),
+        )
+
+    # ------------------------------------------------------------------
+    # Persisted JD match history & Profile sync (P8.13)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _map_suggestion(row: ResumeJDSuggestion) -> JDSuggestionRecord:
+        section = row.target_profile_section
+        mode = row.sync_mode
+        return JDSuggestionRecord(
+            id=row.id,
+            section=row.section,
+            current_excerpt=row.current_excerpt,
+            suggested_rewrite=row.suggested_rewrite,
+            reason=row.reason,
+            target_profile_section=JDSyncSection(section) if section else None,
+            target_item_id=row.target_item_id,
+            target_label=row.target_label,
+            sync_status=row.sync_status,
+            sync_mode=JDSyncMode(mode) if mode else None,
+            synced_at=row.synced_at,
+        )
+
+    def _map_jd_match(
+        self,
+        row: ResumeJDMatch,
+        suggestions: list[ResumeJDSuggestion],
+        *,
+        file_name: str,
+        created_at: datetime | None = None,
+    ) -> ResumeJDMatchResponse:
+        return ResumeJDMatchResponse(
+            match_id=row.id,
+            resume_id=row.resume_id,
+            file_name=file_name,
+            job_title=row.job_title,
+            job_description=row.job_description,
+            match_score=row.match_score,
+            summary=row.summary,
+            matched_keywords=[str(k) for k in row.matched_keywords or []],
+            missing_keywords=[str(k) for k in row.missing_keywords or []],
+            rewrite_suggestions=[
+                self._map_suggestion(s) for s in sorted(suggestions, key=lambda s: s.sort_order)
+            ],
+            language=OutputLanguage(row.language if row.language in ("vi", "en") else "vi"),
+            model_used=row.model_used,
+            latency_ms=row.latency_ms,
+            created_at=row.created_at or created_at or datetime.now(UTC),
+        )
+
+    async def _get_owned_resume(
+        self, db: AsyncSession, user_id: uuid.UUID, resume_id: uuid.UUID
+    ) -> Resume:
+        resume = await db.scalar(
+            select(Resume).where(
+                Resume.id == resume_id,
+                Resume.user_id == user_id,
+                Resume.deleted_at.is_(None),
+            )
+        )
+        if resume is None:
+            raise AppException(
+                code="RESUME_NOT_FOUND",
+                message="Resume was not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        return resume
+
+    async def _load_suggestions(
+        self, db: AsyncSession, match_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, list[ResumeJDSuggestion]]:
+        grouped: dict[uuid.UUID, list[ResumeJDSuggestion]] = {mid: [] for mid in match_ids}
+        if not match_ids:
+            return grouped
+        rows = (
+            await db.scalars(
+                select(ResumeJDSuggestion)
+                .where(
+                    ResumeJDSuggestion.match_id.in_(match_ids),
+                    ResumeJDSuggestion.deleted_at.is_(None),
+                )
+                .order_by(ResumeJDSuggestion.sort_order)
+            )
+        ).all()
+        for row in rows:
+            grouped.setdefault(row.match_id, []).append(row)
+        return grouped
+
+    async def list_jd_matches(
+        self,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        resume_id: uuid.UUID,
+        *,
+        limit: int = 20,
+    ) -> list[ResumeJDMatchResponse]:
+        resume = await self._get_owned_resume(db, user_id, resume_id)
+        matches = list(
+            (
+                await db.scalars(
+                    select(ResumeJDMatch)
+                    .where(
+                        ResumeJDMatch.resume_id == resume.id,
+                        ResumeJDMatch.user_id == user_id,
+                        ResumeJDMatch.deleted_at.is_(None),
+                    )
+                    .order_by(ResumeJDMatch.created_at.desc())
+                    .limit(limit)
+                )
+            ).all()
+        )
+        grouped = await self._load_suggestions(db, [m.id for m in matches])
+        return [
+            self._map_jd_match(m, grouped.get(m.id, []), file_name=resume.file_name)
+            for m in matches
+        ]
+
+    async def _get_owned_match(
+        self, db: AsyncSession, user_id: uuid.UUID, match_id: uuid.UUID
+    ) -> ResumeJDMatch:
+        match_row = await db.scalar(
+            select(ResumeJDMatch).where(
+                ResumeJDMatch.id == match_id,
+                ResumeJDMatch.user_id == user_id,
+                ResumeJDMatch.deleted_at.is_(None),
+            )
+        )
+        if match_row is None:
+            raise AppException(
+                code="JD_MATCH_NOT_FOUND",
+                message="JD match result was not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        return match_row
+
+    async def get_jd_match(
+        self, db: AsyncSession, user_id: uuid.UUID, match_id: uuid.UUID
+    ) -> ResumeJDMatchResponse:
+        match_row = await self._get_owned_match(db, user_id, match_id)
+        resume = await self._get_owned_resume(db, user_id, match_row.resume_id)
+        grouped = await self._load_suggestions(db, [match_row.id])
+        return self._map_jd_match(
+            match_row, grouped.get(match_row.id, []), file_name=resume.file_name
+        )
+
+    async def sync_jd_suggestion(
+        self,
+        db: AsyncSession,
+        user: User,
+        match_id: uuid.UUID,
+        suggestion_id: uuid.UUID,
+        payload: JDSuggestionSyncRequest,
+        *,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> JDSuggestionSyncResponse:
+        match_row = await self._get_owned_match(db, user.id, match_id)
+        suggestion = await db.scalar(
+            select(ResumeJDSuggestion).where(
+                ResumeJDSuggestion.id == suggestion_id,
+                ResumeJDSuggestion.match_id == match_row.id,
+                ResumeJDSuggestion.user_id == user.id,
+                ResumeJDSuggestion.deleted_at.is_(None),
+            )
+        )
+        if suggestion is None:
+            raise AppException(
+                code="JD_SUGGESTION_NOT_FOUND",
+                message="Rewrite suggestion was not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        replaced_in_place = False
+        if payload.target_section == JDSyncSection.SUMMARY:
+            profile = await db.scalar(select(UserProfile).where(UserProfile.user_id == user.id))
+            if profile is None:
+                profile = await ProfileService.initialize_empty_profile(db, user.id)
+            new_text, replaced_in_place = apply_jd_rewrite(
+                profile.bio,
+                suggestion.current_excerpt,
+                suggestion.suggested_rewrite,
+                payload.mode,
+            )
+            if len(new_text) > BIO_MAX_LEN:
+                raise AppException(
+                    code="PROFILE_FIELD_TOO_LONG",
+                    message=(
+                        f"Professional summary would exceed {BIO_MAX_LEN} characters. "
+                        "Use Replace mode or shorten the summary first."
+                    ),
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
+            profile.bio = new_text
+            target_label = "summary"
+            target_item_id: uuid.UUID | None = None
+        else:
+            if payload.target_item_id is None:
+                raise AppException(
+                    code="JD_SYNC_TARGET_REQUIRED",
+                    message="Please choose which work experience to update.",
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
+            experience = await db.scalar(
+                select(Experience).where(
+                    Experience.id == payload.target_item_id,
+                    Experience.user_id == user.id,
+                )
+            )
+            if experience is None:
+                raise AppException(
+                    code="EXPERIENCE_NOT_FOUND",
+                    message="Selected work experience was not found in your Profile.",
+                    status_code=status.HTTP_404_NOT_FOUND,
+                )
+            new_text, replaced_in_place = apply_jd_rewrite(
+                experience.description,
+                suggestion.current_excerpt,
+                suggestion.suggested_rewrite,
+                payload.mode,
+            )
+            if len(new_text) > EXPERIENCE_DESC_MAX_LEN:
+                raise AppException(
+                    code="PROFILE_FIELD_TOO_LONG",
+                    message=(
+                        f"Experience description would exceed {EXPERIENCE_DESC_MAX_LEN} "
+                        "characters. Use Replace mode or shorten it first."
+                    ),
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
+            experience.description = new_text
+            target_label = _experience_label(experience)
+            target_item_id = experience.id
+
+        now = datetime.now(UTC)
+        suggestion.target_profile_section = payload.target_section.value
+        suggestion.target_item_id = target_item_id
+        suggestion.target_label = target_label
+        suggestion.sync_status = "synced"
+        suggestion.sync_mode = payload.mode.value
+        suggestion.synced_at = now
+
+        await AuditService.log_event(
+            db,
+            action="resume.jd_suggestion_synced",
+            resource_type="resume_jd_suggestion",
+            user_id=user.id,
+            resource_id=suggestion.id,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            metadata={
+                "match_id": str(match_row.id),
+                "target_section": payload.target_section.value,
+                "target_item_id": str(target_item_id) if target_item_id else None,
+                "mode": payload.mode.value,
+                "replaced_excerpt": replaced_in_place,
+            },
+        )
+        await db.commit()
+
+        return JDSuggestionSyncResponse(
+            suggestion=self._map_suggestion(suggestion),
+            target_section=payload.target_section,
+            target_label=target_label,
+            mode=payload.mode,
+            replaced_excerpt=replaced_in_place,
         )
 
     async def generate_cover_letter(

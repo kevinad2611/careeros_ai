@@ -257,18 +257,59 @@ class JDMatchLLMOutput(BaseModel):
     rewrite_suggestions: list[JDRewriteSuggestion] = Field(..., min_length=2, max_length=8)
 
 
+class JDSyncSection(StrEnum):
+    SUMMARY = "summary"
+    EXPERIENCE = "experience"
+
+
+class JDSyncMode(StrEnum):
+    REPLACE = "replace"
+    APPEND = "append"
+
+
+class JDSuggestionRecord(JDRewriteSuggestion):
+    """Persisted rewrite suggestion (superset of the LLM output, backward compatible)."""
+
+    id: uuid.UUID
+    target_profile_section: JDSyncSection | None = None
+    target_item_id: uuid.UUID | None = None
+    target_label: str | None = None
+    sync_status: str = "unsynced"
+    sync_mode: JDSyncMode | None = None
+    synced_at: datetime | None = None
+
+
 class ResumeJDMatchResponse(BaseModel):
+    match_id: uuid.UUID
     resume_id: uuid.UUID
     file_name: str
     job_title: str | None = None
+    job_description: str | None = None
     match_score: int
     summary: str
     matched_keywords: list[str]
     missing_keywords: list[str]
-    rewrite_suggestions: list[JDRewriteSuggestion]
+    rewrite_suggestions: list[JDSuggestionRecord]
     language: OutputLanguage
     model_used: str
     latency_ms: int
+    created_at: datetime
+
+
+class JDSuggestionSyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_section: JDSyncSection
+    target_item_id: uuid.UUID | None = None
+    mode: JDSyncMode = JDSyncMode.REPLACE
+
+
+class JDSuggestionSyncResponse(BaseModel):
+    suggestion: JDSuggestionRecord
+    target_section: JDSyncSection
+    target_label: str
+    mode: JDSyncMode
+    replaced_excerpt: bool
 
 
 class CoverLetterTone(StrEnum):

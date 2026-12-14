@@ -26,6 +26,11 @@ Tài liệu đối chiếu nghiệm thu **STS v1.0** và quy trình vận hành 
   - **Tạo nháp tài liệu Lộ trình & Bật kiểm soát Quota thực tế:** Từng mốc lộ trình trên Dashboard & `/career` hiển thị song ngữ VI/EN (`roadmap-i18n.ts`) kèm nút **Tạo nháp tài liệu** (`POST /api/v1/career/roadmap/{id}/draft-deliverable`, sao chép & tải `.md`); `AI_QUOTA_ENFORCED=true` được kích hoạt lại cùng 3 gói dịch vụ rõ ràng trên `/billing` (Miễn phí 5 lượt/tháng, Săn việc 14 ngày 49k, Premium 30 ngày 99k kèm quyền lợi Portfolio nâng cao).
   - Nút chuyển đổi `VI | EN` hoạt động tức thì trên toàn bộ 15 routes (Landing, Auth, Workspace), giữ trạng thái qua SSR cookie `careeros_locale`.
 
+### 1.2 Kết quả kiểm định hiện tại (Growth v2.1 & P8.8 – P8.13)
+- **Automated Test Suite:** Backend **`84/84 passed`** (`pytest -q`, `ruff check .` `0` lỗi — gồm kiểm định 32 bảng DDD, 4 gói dịch vụ & 14 cờ entitlements, sửa lỗi 500 LinkedIn Sync, công thức điểm 5 bước Hồ sơ `30/25/15/20/10%`, lưu trữ lịch sử chấm JD vào DB, ánh xạ deterministic đích Hồ sơ và đồng bộ `replace`/`append` có kiểm tra giới hạn ký tự); Frontend `npx tsc --noEmit` (`0` lỗi), `npm run lint` (`0` lỗi/cảnh báo), `npm run build` (**`20/20` routes** biên dịch thành công).
+- **Supabase Cloud (`ap-southeast-1`) Migration State:** `alembic current` đạt **`013_resume_jd_matches (head)`** (`32` bảng nghiệp vụ: 16 MVP + 14 Growth v2.1 + 2 P8.13 JD Match), `alembic check` xác nhận không còn sai lệch schema.
+- **UI/UX & Accessibility QA:** Đạt chuẩn tương phản **WCAG 2.1 AA** (`--color-text-muted: #64748B`), `0px` tràn ngang trên Mobile `390×844` ở toàn bộ trang, đồng bộ live `document.title` song ngữ `VI / EN`.
+
 ---
 
 ## 2. Quy trình Load Test trên UAT (`STS v1.0`: 100 – 500 Concurrent Users)
@@ -100,3 +105,16 @@ bash /opt/careeros/infra/scripts/rollback_release.sh <PREVIOUS_COMMIT_SHA> --dow
    - **Nâng cấp Săn việc Ngắn hạn (`49.000đ/14 ngày` qua Dev Sandbox):** Kiểm tra AI không giới hạn cho CV/JD/Cover Letter/Roadmap/HR-Tech Interview; vẫn giữ khóa 2 Portfolio, LinkedIn Sync, Learning, Salary & Full Analytics.
    - **Nâng cấp Premium Tháng (`99.000đ/30 ngày`):** Kiểm tra mở khóa ngay 2 Portfolio VI & EN, Custom Domain, LinkedIn Sync, Learning Engine, Salary (`Junior → Lead`, hiển thị thẻ khóa `Professional` cho Promotion Forecast & Manager/Director), và Full Career Analytics (Success Score, Alerts, Goals).
    - **Nâng cấp Professional (`299.000đ/30 ngày`):** Kiểm tra mở khóa toàn diện Leadership & Voice Interview (Mic bật), Salary `Manager / Director` + Promotion Forecast + Negotiation Playbook, và tải xuống Báo cáo Executive Career Analytics (`.md`) tại `/analytics`.
+
+---
+
+## 7. Kịch bản Kiểm thử Quy trình 5 Bước Hồ sơ (`/profile`) & 4 Bước CV / Đồng bộ JD (`/resume` — P8.10 – P8.13)
+1. **Quy trình 5 bước Hồ sơ (`/profile` — P8.10–P8.11):**
+   - Tài khoản mới bắt đầu ở chế độ **Khởi tạo 5 bước**: chỉ mở Bước 1, bấm Bước 3–5 hiển thị cảnh báo lý do cần hoàn thành bước trước; lưu Bước 1 hợp lệ (`Họ và tên` + `Nhóm ngành Cấp 1` + `Vị trí mục tiêu`) chỉ mở tiếp Bước 2.
+   - Đang sửa dở một ô rồi bấm chuyển bước / `Quay lại` / `Bỏ qua`: hiển thị hộp xác nhận 3 nút (*Lưu & Chuyển bước* / *Bỏ thay đổi & Chuyển* / *Ở lại*); kiểm tra điểm tổng 5 bước luôn khớp 1:1 thanh `%` đầu trang.
+2. **Quy trình 4 bước CV thân thiện người mới (`/resume` — P8.12):**
+   - Mặc định mở Bước 1 (*Tạo CV chuẩn ATS*) kèm 2 lối vào nhanh (*Chưa có CV? Bước 1* vs *Đã có file CV? Bước 2*).
+   - Kiểm tra **Context Carry-over**: tạo CV ở Bước 1 → bấm sang Bước 2 thấy sẵn CV đó → chấm ATS → sang Bước 3 dán JD → sang Bước 4 thấy sẵn CV, Vị trí mục tiêu và nội dung JD; đổi `VI ↔ EN` trên header không mất dữ liệu đang nhập.
+3. **Lưu trữ DB Lịch sử Chấm JD & Đồng bộ vào Hồ sơ (`/resume` Bước 3 → `/profile` — P8.13):**
+   - Chấm độ phù hợp theo JD → bấm `F5` reload trang → quay lại Bước 3 thấy kết quả vừa chấm tự động tải lại từ DB (`resume_jd_matches` / `resume_jd_suggestions`); chấm thêm JD thứ 2 để kiểm tra dropdown chọn lại lịch sử các lần chấm cũ.
+   - Bấm **`Đồng bộ vào Hồ sơ`** trên 1 thẻ gợi ý → chọn mục đích (`Tóm tắt chuyên môn` hoặc mục `Kinh nghiệm làm việc` cụ thể) và chế độ `Thay thế` / `Bổ sung` → xem trước Trước → Sau → xác nhận → thẻ chuyển sang badge **`Đã đồng bộ`**, không trừ lượt AI, sang `/profile` thấy nội dung mới đúng vị trí.

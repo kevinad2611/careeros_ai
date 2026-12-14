@@ -11,6 +11,7 @@ from app.core.security import AuthenticatedUser, get_current_user
 from app.modules.auth.service import AuthService
 from app.modules.resume.schemas import (
     CoverLetterGenerateRequest,
+    JDSuggestionSyncRequest,
     ResumeAnalyzeRequest,
     ResumeGenerateFromProfileRequest,
     ResumeJDMatchRequest,
@@ -159,6 +160,59 @@ async def list_resumes(
 ) -> dict[str, object]:
     user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
     items = await service.list_resumes(db, user.id)
+    return build_success_envelope(
+        [item.model_dump(mode="json") for item in items],
+        request.state.request_id,
+    )
+
+
+@router.get("/jd-matches/{match_id}")
+async def get_jd_match(
+    match_id: uuid.UUID,
+    request: Request,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    service: Annotated[ResumeService, Depends(get_resume_service)],
+) -> dict[str, object]:
+    user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
+    result = await service.get_jd_match(db, user.id, match_id)
+    return build_success_envelope(result.model_dump(mode="json"), request.state.request_id)
+
+
+@router.post("/jd-matches/{match_id}/suggestions/{suggestion_id}/sync")
+async def sync_jd_suggestion_to_profile(
+    match_id: uuid.UUID,
+    suggestion_id: uuid.UUID,
+    payload: JDSuggestionSyncRequest,
+    request: Request,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    service: Annotated[ResumeService, Depends(get_resume_service)],
+) -> dict[str, object]:
+    """Apply a grounded JD rewrite into the Profile (Summary or one Experience). 0 AI credits."""
+    user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
+    result = await service.sync_jd_suggestion(
+        db,
+        user,
+        match_id,
+        suggestion_id,
+        payload,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    return build_success_envelope(result.model_dump(mode="json"), request.state.request_id)
+
+
+@router.get("/{resume_id}/jd-matches")
+async def list_resume_jd_matches(
+    resume_id: uuid.UUID,
+    request: Request,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    service: Annotated[ResumeService, Depends(get_resume_service)],
+) -> dict[str, object]:
+    user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
+    items = await service.list_jd_matches(db, user.id, resume_id)
     return build_success_envelope(
         [item.model_dump(mode="json") for item in items],
         request.state.request_id,

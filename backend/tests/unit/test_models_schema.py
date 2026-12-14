@@ -49,13 +49,16 @@ EXPECTED_TABLES = {
     "learning_items",
     "referral_accounts",
     "referrals",
+    # P8.13 Persisted JD Match history (2 tables, migration 013)
+    "resume_jd_matches",
+    "resume_jd_suggestions",
 }
 
 
 def test_all_16_ddd_tables_registered() -> None:
     registered = set(Base.metadata.tables.keys())
     assert registered == EXPECTED_TABLES
-    assert len(registered) == 30
+    assert len(registered) == 32
 
 
 def test_every_table_uses_uuid_primary_key_and_utc_created_at() -> None:

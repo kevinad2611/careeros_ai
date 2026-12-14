@@ -1,6 +1,6 @@
 # CareerOS AI — Iterative Execution Roadmap (PLAN)
 
-- **Phiên bản:** MVP 1.0
+- **Phiên bản:** MVP 1.0 + Growth v2.1 — Rev P8.13 (32 bảng DB `013_resume_jd_matches (head)` · 20 Frontend routes · 84/84 unit tests passed)
 - **Nguyên tắc chia nhỏ:** Mỗi task (`- [ ]`) được thiết kế vừa gọn cho **1 phiên làm việc (1 Context Window)** của Google Antigravity Agent, có đầu ra cụ thể và tiêu chí tự kiểm chứng (Self-Verification) rõ ràng để đảm bảo chất lượng mã nguồn cao nhất và không hallucinate.
 
 ---
@@ -287,3 +287,17 @@
   - **Tiêu đề bước hiện tại:** `Bước X / 5 · Tên bước · Bắt buộc/Tùy chọn` + hướng dẫn ngắn song ngữ VI/EN.
   - **BR-03:** Đổi `Nhóm ngành` hoặc `Vị trí mục tiêu` ở Bước 1 → luôn bật nhắc rà soát Bước 4 (giữ nguyên dữ liệu các bước sau).
   - *Verify:* `npx tsc --noEmit` (0 lỗi), `npm run lint` (0 lỗi), Chrome Desktop & Mobile 390px VI/EN.
+
+- [x] **P8.12 (Quy trình 4 Bước Tạo & Phân tích CV `/resume` thân thiện người mới + Context Carry-over):**
+  - **2 lối vào nhanh & Stepper 4 bước (`ResumeStepperHeader`):** Mặc định mở **Bước 1: Tạo CV chuẩn ATS từ Hồ sơ** cho người mới kèm 2 thẻ lối vào rõ ràng (*Chưa có CV? Bắt đầu ở Bước 1* / *Đã có file CV? Đi tới Bước 2*), nối tiếp 4 bước `1. Tạo CV` → `2. Tải lên & Chấm ATS` → `3. Chấm theo JD (Tùy chọn)` → `4. Thư ứng tuyển AI & Lịch sử CV`.
+  - **Context Carry-over xuyên suốt 4 bước:** Nâng trạng thái `selectedResumeId`, `targetRole`, `outputLanguage`, `jdText`, `companyName`, `generatedCv`, `activeAnalysis`, `jdMatchResult` lên `ResumeAnalyzerWorkspace` — tự động mang ngữ cảnh qua các bước, không mất dữ liệu khi chuyển bước hoặc đổi ngôn ngữ `VI / EN` trên header.
+  - **Điều hướng thông minh & Chặn nhảy bước thiếu CV:** Bước 1 có tóm tắt danh tính Hồ sơ + nút cập nhật `/profile` nếu thiếu dữ kiện + CTA `Tiếp tục sang Bước 2: Chấm điểm ATS với CV này →`; Bước 2 cho tải file hoặc chọn nhanh CV từ Lịch sử + CTA sang Bước 3 / Bước 4 sau chấm ATS; Bước 3 hiện hướng dẫn 1 chạm quay về Bước 1/2 nếu chưa có CV + CTA mang JD sang Bước 4; Bước 4 hiện thanh ngữ cảnh đã kế thừa và `Lịch sử CV` có đủ 4 nút thao tác (`Xem lại`, `Phân tích`, `Chấm JD`, `Viết thư`).
+  - *Verify:* `npx tsc --noEmit` (0 lỗi), `npm run lint` (0 lỗi).
+
+- [x] **P8.13 (Lưu trữ DB Lịch sử Chấm JD & Đồng bộ đoạn viết lại vào Hồ sơ cá nhân):**
+  - **Database Migration `013_resume_jd_matches` (Supabase head, 32 tables):** Thêm 2 bảng `resume_jd_matches` (lưu `match_score`, `summary`, `matched_keywords`, `missing_keywords`, `job_title`, `job_description`, `language`, `model_used`, `latency_ms`) và `resume_jd_suggestions` (lưu từng gợi ý sửa đoạn kèm `target_profile_section`, `target_item_id`, `target_label`, `sync_status`, `sync_mode`, `synced_at`).
+  - **Backend API & Deterministic Target Resolution (0 AI cost):**
+    + `POST /api/v1/resume/match-jd` tự động lưu kết quả vào DB và ánh xạ deterministic tới `Kinh nghiệm làm việc` (so khớp chuỗi con / token overlap ≥ 60%) hoặc `Tóm tắt chuyên môn`.
+    + Thêm `GET /api/v1/resume/{resume_id}/jd-matches`, `GET /api/v1/resume/jd-matches/{match_id}`, và `POST /api/v1/resume/jd-matches/{match_id}/suggestions/{suggestion_id}/sync` (hỗ trợ chế độ `replace` thay đúng đoạn tại chỗ hoặc `append` nối cuối an toàn, kiểm tra giới hạn độ dài `bio ≤ 3000` / `description ≤ 4000`, ghi `audit_logs`, 0 lượt AI).
+  - **Frontend UI (`JobMatchPanel`, `JdSyncDialog`):** Thanh chọn *Lịch sử chấm JD đã lưu* theo CV (tự tải lần gần nhất, không mất khi reload / đổi ngôn ngữ), hiển thị badge đích Hồ sơ & trạng thái `Đã đồng bộ`, giữ nguyên `Sao chép đoạn sửa` và thêm nút `Đồng bộ vào Hồ sơ` mở modal chọn đích + chế độ Thay thế/Bổ sung + xem trước Trước → Sau trước khi lưu.
+  - *Verify:* `alembic upgrade head` (`013_resume_jd_matches`), `alembic check` sạch, `ruff check .` (0 lỗi), `pytest -q` (`84/84 passed`), `npx tsc --noEmit` + `npm run lint` + `npm run build`.

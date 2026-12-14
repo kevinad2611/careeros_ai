@@ -1,6 +1,6 @@
 # CareerOS AI — UI/UX & Design System Specification
 
-- **Phiên bản:** MVP 1.0 — Rev 1.1 (Cập nhật song ngữ VI/EN & đồng bộ Dashboard thực tế; căn cứ [01_SRS_CareerOS_AI_v1.0.md](./01_SRS_CareerOS_AI_v1.0.md))
+- **Phiên bản:** MVP 1.0 + Growth v2.1 — Rev P8.13 (Đồng bộ 20 routes song ngữ VI/EN, WCAG 2.1 AA, 5-Step `/profile`, 4-Step `/resume` & JD Sync; căn cứ [01_SRS_CareerOS_AI_v1.0.md](./01_SRS_CareerOS_AI_v1.0.md))
 - **Frontend Stack:** Next.js 15 (App Router) + TypeScript (Strict) + Tailwind CSS + Shadcn/UI + Lucide Icons + Custom Typed i18n (`VI | EN`)
 - **Triết lý thiết kế:** Precision Career Tech SaaS — Tối giản, độ tương phản rõ ràng, phân cấp thông tin sắc nét, tối ưu hiển thị dữ liệu phức tạp (ATS Score, 12-Month Roadmap, Skill Gap Matrix) cho nhóm kỹ sư và chuyên gia IT.
 
@@ -32,7 +32,7 @@ Hỗ trợ mặc định **Light Mode** sạch sẽ cho công việc và tùy ch
 | `surface-muted` | `#F1F5F9` | `#1E293B` | Nền bảng header, ô input readonly, skeleton base |
 | `text-primary` | `#0F172A` | `#F8FAFC` | Văn bản chính, tiêu đề |
 | `text-secondary` | `#475569` | `#94A3B8` | Mô tả phụ, nhãn form, metadata |
-| `text-muted` | `#94A3B8` | `#64748B` | Placeholder, timestamp, disabled text |
+| `text-muted` | `#64748B` | `#94A3B8` | Placeholder, timestamp, disabled text (WCAG 2.1 AA — P8.9) |
 | `border` | `#E2E8F0` | `#1F2937` | Viền card, đường kẻ bảng, divider |
 | `success` | `#16A34A` | `#22C55E` | ATS Score ≥ 80, kỹ năng đạt chuẩn, thanh toán thành công |
 | `warning` | `#D97706` | `#F59E0B` | ATS Score 60–79, cảnh báo còn 1/5 AI quota, skill gap mức trung bình |
@@ -208,3 +208,9 @@ Hỗ trợ mặc định **Light Mode** sạch sẽ cho công việc và tùy ch
 - **Quy trình 5 Bước Hồ sơ Sự nghiệp (`/profile` — P8.10):**
   - `LinkedInImportCard` thu gọn dạng Collapsible Quick-Start Banner trên đầu trang; `ProfileStepperNav` hiển thị 5 bước đánh số `1 → 5` kèm trọng số (`30% / 25% / 15% / 20% / 10%`) và trạng thái khóa tuần tự (*Guided Onboarding*) hoặc mở tự do (*Free-Edit Mode*); `ProfileStepFooter` thống nhất nút `Quay lại`, `Bỏ qua bước này`, `Lưu & Tiếp tục` / `Hoàn tất & Lưu Hồ sơ`; `SkillsTab` có chip gợi ý nhanh (0 lượt AI) theo 4 Nhóm ngành lớn.
   - **P8.11 — Khóa tuần tự & chống mất dữ liệu:** Thẻ Stepper có 5 trạng thái (`Hoàn thành` xanh lá / `Đang thực hiện` xanh dương / `Đã bỏ qua` vàng + icon SkipForward / `Bị khóa` mờ + icon khóa / `Chưa điền`), kèm nhãn `Có thay đổi chưa lưu`. Bấm thẻ bị khóa → Alert vàng giải thích cần hoàn thành bước nào trước. Chuyển bước khi đang có thay đổi chưa lưu → Alert xác nhận 3 nút (*Lưu & Chuyển bước* / *Bỏ thay đổi & Chuyển* / *Ở lại bước hiện tại*). Đầu thẻ nội dung hiển thị `Bước X / 5 · Tên bước` + badge `Bắt buộc`/`Tùy chọn` + 1 dòng hướng dẫn. Guided Mode ẩn phím tắt nhảy tới bước thiếu, thay bằng dòng hướng dẫn hoàn thành tuần tự 1 → 5.
+- **Quy trình 4 Bước Phân tích & Tạo CV (`/resume` — P8.12):**
+  - `ResumeStepperHeader` đặt đầu trang với 2 thẻ lối vào nhanh (*Chưa có CV? Bước 1* vs *Đã có file CV? Bước 2*) và thanh tiến trình 4 bước (`1. Tạo CV chuẩn ATS` → `2. Tải lên & Chấm ATS` → `3. Chấm theo JD` → `4. Thư ứng tuyển AI`).
+  - Toàn bộ ngữ cảnh (`selectedResumeId`, `targetRole`, `outputLanguage`, `jdText`, kết quả phân tích) được đồng bộ xuyên suốt 4 bước và giữ nguyên khi chuyển bước hoặc đổi `VI / EN`. `Lịch sử CV` đánh dấu bản CV `Đang chọn` và cung cấp 4 thao tác 1 chạm (`Xem lại`, `Phân tích`, `Chấm JD`, `Viết thư`).
+- **Lịch sử Chấm JD & Đồng bộ vào Hồ sơ (`/resume` Bước 3 — P8.13):**
+  - `JobMatchPanel` hiển thị thanh chọn *Lịch sử chấm JD đã lưu* cho CV đang chọn (mặc định tải kết quả gần nhất từ DB, không mất khi reload).
+  - Mỗi thẻ gợi ý viết lại hiển thị badge đích Hồ sơ (`Đích Hồ sơ: Kinh nghiệm: ...` hoặc `Tóm tắt chuyên môn`), badge `Đã đồng bộ` + link `Xem trong Hồ sơ →` khi đã áp dụng, giữ nút `Sao chép đoạn sửa` và bổ sung nút `Đồng bộ vào Hồ sơ` mở `JdSyncDialog` (chọn mục đích, chọn chế độ `Thay thế` / `Bổ sung`, xem trước Trước → Sau trước khi xác nhận).

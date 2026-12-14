@@ -1,12 +1,17 @@
 import { apiRequest } from "@/lib/api-client";
 import type { Locale } from "@/lib/i18n";
 import {
+  jdSuggestionSyncResponseSchema,
   resumeAnalysisSchema,
   resumeDetailResponseSchema,
   resumeGenerateFromProfileSchema,
+  resumeJdMatchListSchema,
   resumeJdMatchSchema,
   resumeListResponseSchema,
   resumeUploadResponseSchema,
+  type JDSuggestionSyncResponse,
+  type JDSyncMode,
+  type JDSyncSection,
   type ResumeAnalysis,
   type ResumeDetail,
   type ResumeGenerateFromProfileResponse,
@@ -88,5 +93,35 @@ export async function fetchResumeDetail(resumeId: string): Promise<ResumeDetail>
     method: "GET",
     schema: resumeDetailResponseSchema,
   });
+  return res.data;
+}
+
+export async function fetchResumeJdMatches(resumeId: string): Promise<ResumeJDMatchResponse[]> {
+  const res = await apiRequest(`/resume/${resumeId}/jd-matches`, {
+    method: "GET",
+    schema: resumeJdMatchListSchema,
+  });
+  return res.data;
+}
+
+export async function syncJdSuggestionRequest(input: {
+  matchId: string;
+  suggestionId: string;
+  target_section: JDSyncSection;
+  target_item_id?: string | null;
+  mode: JDSyncMode;
+}): Promise<JDSuggestionSyncResponse> {
+  const res = await apiRequest(
+    `/resume/jd-matches/${input.matchId}/suggestions/${input.suggestionId}/sync`,
+    {
+      method: "POST",
+      body: {
+        target_section: input.target_section,
+        target_item_id: input.target_item_id ?? null,
+        mode: input.mode,
+      },
+      schema: jdSuggestionSyncResponseSchema,
+    },
+  );
   return res.data;
 }

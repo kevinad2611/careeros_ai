@@ -302,7 +302,12 @@ Response thành công trả JSON envelope `{ "data": ..., "meta": { "request_id"
 | `POST /api/v1/resume/upload` | Core OpenAPI v1.0 | Bearer JWT | `201`, `400`, `401`, `413`, `422` |
 | `POST /api/v1/resume/analyze` | Core OpenAPI v1.0 | Bearer JWT + AI Quota | `200`, `401`, `402`, `404`, `422`, `429`, `503` |
 | `POST /api/v1/resume/generate-from-profile` | Supporting (ATS CV Builder) | Bearer JWT + AI Quota | `201`, `401`, `402`, `422`, `429`, `503` |
-| `POST /api/v1/resume/match-jd` | Supporting (CV-vs-JD Match) | Bearer JWT + AI Quota | `200`, `401`, `402`, `404`, `422`, `429`, `503` |
+| `POST /api/v1/resume/match-jd` | Supporting (CV-vs-JD Match + DB Persist) | Bearer JWT + AI Quota | `200`, `401`, `402`, `404`, `422`, `429`, `503` |
+| `GET /api/v1/resume/{resume_id}/jd-matches` | Supporting (JD Match History — P8.13) | Bearer JWT | `200`, `401`, `404` |
+| `GET /api/v1/resume/jd-matches/{match_id}` | Supporting (JD Match Detail — P8.13) | Bearer JWT | `200`, `401`, `404` |
+| `POST /api/v1/resume/jd-matches/{match_id}/suggestions/{suggestion_id}/sync` | Supporting (Sync Rewrite to Profile — P8.13, 0 AI credits) | Bearer JWT | `200`, `401`, `404`, `422` |
+| `POST /api/v1/resume/cover-letter` | Growth v2.1 (AI Cover Letter) | Bearer JWT + AI Quota | `201`, `401`, `402`, `422`, `429`, `503` |
+| `GET /api/v1/resume/cover-letters` | Growth v2.1 (Cover Letter History) | Bearer JWT | `200`, `401` |
 | `GET /api/v1/resume` | Supporting | Bearer JWT | `200`, `401` |
 | `GET /api/v1/resume/{resume_id}` | Supporting | Bearer JWT | `200`, `401`, `404` |
 
@@ -334,9 +339,12 @@ Response thành công trả JSON envelope `{ "data": ..., "meta": { "request_id"
   - Request: `{ "target_role": "IT Manager", "language": "vi" | "en", "include_avatar": false }` (mặc định `language = "vi"`, `include_avatar = false` theo chuẩn ATS quốc tế; trả `422 PROFILE_DATA_INSUFFICIENT` nếu hồ sơ chưa có dữ liệu)
   - Engine chống ảo giác 3 lớp + **Zero Mixed-Language Repair Gate** (`backend/app/modules/resume/cv_builder.py`): khóa cứng ngày tháng/liên hệ từ DB theo `source_index`, neo kỹ năng theo `source_index` (`GeneratedCVSkillItemDraft`) để AI dịch chuẩn 100% `VI|EN` mà vẫn chặn kỹ năng bịa đặt + tự khử trùng lặp, quét loại bỏ số liệu ảo không có trong hồ sơ, tự động phát hiện (`find_mixed_language_leaks`) & dịch sửa (`LanguageRepairLLMOutput` + `apply_language_repairs`) mọi ký tự/câu rò rỉ ngôn ngữ, xuất đồng thời **PDF A4 1 cột căn lề trái (`fpdf2`, `align="L"`)** + **Word `.docx` (`python-docx`)** lưu lên R2 (hoặc `.local_storage/` ở dev) và tạo bản ghi `resumes` (`parse_status = "parsed"`) để chấm điểm ATS ngay.
   - Response `201`: `{ "data": { "resume_id": "uuid", "file_name": "CV_ATS_..._VI.pdf", "pdf_url": "...", "docx_url": "...", "language": "vi", "include_avatar": false, "cv_document": {...}, "ats_checklist": [...], "grounding_report": { "strict_grounding_passed": true, "verified_facts_count": 12, "filtered_unverified_skills": [], "unverified_numbers_detected": [], "omitted_empty_sections": [], "language_purity_passed": true, "repaired_mixed_language_fields": [] }, "model_used": "...", "latency_ms": 2100 } }`
-- **`POST /api/v1/resume/match-jd`**
+- **`POST /api/v1/resume/match-jd`** *(lưu trữ DB tại `resume_jd_matches` & `resume_jd_suggestions` từ P8.13)*
   - Request: `{ "resume_id": "uuid", "job_title": "IT Manager", "job_description": "...", "language": "vi" | "en" }` (`job_description` tối thiểu 40 ký tự)
-  - Response `200`: `{ "data": { "resume_id": "uuid", "file_name": "...", "match_score": 78, "summary": "...", "matched_keywords": [...], "missing_keywords": [...], "rewrite_suggestions": [{ "section": "...", "current_excerpt": "...", "suggested_rewrite": "...", "reason": "..." }], "language": "vi", "model_used": "...", "latency_ms": 2400 } }`
+  - Response `200`: `{ "data": { "match_id": "uuid", "resume_id": "uuid", "file_name": "...", "job_title": "IT Manager", "job_description": "...", "match_score": 78, "summary": "...", "matched_keywords": [...], "missing_keywords": [...], "rewrite_suggestions": [{ "id": "uuid", "section": "...", "current_excerpt": "...", "suggested_rewrite": "...", "reason": "...", "target_profile_section": "summary" | "experience" | null, "target_item_id": "uuid-or-null", "target_label": "...", "sync_status": "unsynced" | "synced", "sync_mode": "replace" | "append" | null, "synced_at": null }], "language": "vi", "model_used": "...", "latency_ms": 2400, "created_at": "..." } }`
+- **`POST /api/v1/resume/jd-matches/{match_id}/suggestions/{suggestion_id}/sync`** *(0 lượt AI — P8.13)*
+  - Request: `{ "target_section": "summary" | "experience", "target_item_id": "uuid-optional", "mode": "replace" | "append" }`
+  - Cập nhật trực tiếp `user_profiles.bio` (≤ 3000 ký tự) hoặc `experiences.description` (≤ 4000 ký tự), thay đúng đoạn gốc tại chỗ nếu khớp hoặc nối dòng mới ở chế độ `append`, đánh dấu `sync_status = "synced"`, ghi `audit_logs` (`resume.jd_suggestion_synced`).
 
 ### 4.4 Career Coach Module (`SF-04`)
 
@@ -430,23 +438,23 @@ Response thành công trả JSON envelope `{ "data": ..., "meta": { "request_id"
 | `POST /api/v1/subscription/webhook/momo` | Supporting | HMAC-SHA256 Signature | `200`, `400`, `403` |
 
 - **`POST /api/v1/subscription/checkout`**
-  - Request: `{ "plan": "premium", "billing_tier": "monthly_premium" | "job_hunt_pass", "gateway": "vnpay" | "momo", "return_url": "https://careeros.ai/billing/result" }` (cho phép `free -> job_hunt_pass`, `free -> monthly_premium`, và `job_hunt_pass -> monthly_premium`)
+  - Request: `{ "plan": "premium", "billing_tier": "job_hunt_pass" | "monthly_premium" | "professional", "gateway": "vnpay" | "momo", "return_url": "https://careeros.ai/billing/result" }` (hỗ trợ nâng cấp `free -> job_hunt_pass` 49k/14 ngày, `-> monthly_premium` 99k/30 ngày, `-> professional` 299k/30 ngày)
   - Response `200`: `{ "data": { "payment_id": "uuid", "gateway": "vnpay", "billing_tier": "monthly_premium", "duration_days": 30, "amount": 99000, "currency": "VND", "checkout_url": "...", "sandbox_mode": false, "expires_at": "..." } }`
 - **`GET /api/v1/subscription/status`**
-  - Response `200`: `{ "data": { "plan": "free", "billing_tier": "free" | "job_hunt_pass" | "monthly_premium", "status": "active", "ai_quota_limit": 5, "ai_quota_used": 3, "ai_quota_remaining": 2, "is_quota_enforced": true, "sandbox_mode": true, "days_remaining": null, "entitlements": { "unlimited_ai": false, "bilingual_portfolio": false, "custom_domain": false, "portfolio_analytics": false, "priority_ai_gateway": false, "max_portfolios": 1 }, "recent_ai_usage": [...], "recent_payments": [...] } }`
+  - Response `200`: `{ "data": { "plan": "free", "billing_tier": "free" | "job_hunt_pass" | "monthly_premium" | "professional", "status": "active", "ai_quota_limit": 5, "ai_quota_used": 3, "ai_quota_remaining": 2, "bonus_ai_credits": 0, "is_quota_enforced": true, "sandbox_mode": true, "days_remaining": null, "entitlements": { "unlimited_ai": false, "bilingual_portfolio": false, "custom_domain": false, "portfolio_analytics": false, "priority_ai_gateway": false, "max_portfolios": 1, "linkedin_import": false, "learning_engine": false, "salary_intelligence": false, "salary_executive": false, "leadership_voice_interview": false, "full_career_analytics": false, "executive_analytics_export": false }, "recent_ai_usage": [...], "recent_payments": [...] } }`
 
 ---
 
 ## 5. Thiết kế Database (PostgreSQL 16 — DDD v1.0)
 
-### 5.1 Quy chuẩn chung cho tất cả 16 bảng
+### 5.1 Quy chuẩn chung cho tất cả 32 bảng (16 MVP + 14 Growth v2.1 + 2 P8.13 JD Match)
 - **Primary Key:** `UUID` mặc định `gen_random_uuid()`.
 - **Timestamp:** `TIMESTAMPTZ` luôn lưu ở múi giờ **UTC** (`created_at`, `updated_at`, và `deleted_at` cho soft-delete ở các thực thể nghiệp vụ chính).
 - **Semi-structured Data:** `JSONB` kèm `GIN` index khi cần tìm kiếm.
 - **Đồng bộ tên cột gốc DDD v1.0:** Giữ nguyên 100% các cột định nghĩa trong `04_DDD_CareerOS_AI_v1.0.md` và mở rộng các cột bổ trợ phục vụ thực thi production.
 
-### 5.2 Thứ tự Migration Alembic bắt buộc (12 bước — 30 bảng chuẩn DDD)
-`001_users` -> `002_profiles` -> `003_resume` -> `004_portfolio` -> `005_career` -> `006_subscription` -> `007_audit` -> `008_profile_avatar` -> `009_career_taxonomy` -> `010_portfolio_language` -> `011_tiers_portfolio_analytics` -> `012_growth_v21_platform` (14 bảng Growth v2.1: `interview_sessions`, `interview_questions`, `interview_answers`, `salary_reports`, `skill_roi_items`, `cover_letters`, `linkedin_imports`, `career_health_scores`, `career_goals`, `analytics_events`, `learning_plans`, `learning_items`, `referral_accounts`, `referrals` + `subscriptions.bonus_ai_credits` & gói `professional`)
+### 5.2 Thứ tự Migration Alembic bắt buộc (13 bước — 32 bảng chuẩn DDD)
+`001_users` -> `002_profiles` -> `003_resume` -> `004_portfolio` -> `005_career` -> `006_subscription` -> `007_audit` -> `008_profile_avatar` -> `009_career_taxonomy` -> `010_portfolio_language` -> `011_tiers_portfolio_analytics` -> `012_growth_v21_platform` (14 bảng Growth v2.1: `interview_sessions`, `interview_questions`, `interview_answers`, `salary_reports`, `skill_roi_items`, `cover_letters`, `linkedin_imports`, `career_health_scores`, `career_goals`, `analytics_events`, `learning_plans`, `learning_items`, `referral_accounts`, `referrals` + `subscriptions.bonus_ai_credits` & gói `professional`) -> **`013_resume_jd_matches`** (2 bảng P8.13: `resume_jd_matches`, `resume_jd_suggestions`).
 
 ### 5.3 Chi tiết Schema 16 bảng
 
@@ -509,15 +517,23 @@ Response thành công trả JSON envelope `{ "data": ..., "meta": { "request_id"
     - `id UUID PK`, `user_id UUID NOT NULL FK -> users(id) ON DELETE CASCADE`, `feature VARCHAR(48) NOT NULL`, `provider VARCHAR(32) NOT NULL`, `model VARCHAR(64) NOT NULL`, `fallback_used BOOLEAN NOT NULL DEFAULT FALSE`, `tokens INTEGER NOT NULL DEFAULT 0`, `prompt_tokens INTEGER NOT NULL DEFAULT 0`, `completion_tokens INTEGER NOT NULL DEFAULT 0`, `cost NUMERIC(10,6) NOT NULL DEFAULT 0`, `latency_ms INTEGER NOT NULL`, `status VARCHAR(24) NOT NULL` (`succeeded` | `failed`), `billing_month CHAR(7) NOT NULL` (`YYYY-MM`), `error_code VARCHAR(64)`, `created_at TIMESTAMPTZ NOT NULL`.
     - Indexes: `idx_ai_usage_user_month_status (user_id, billing_month, status)` *(phục vụ kiểm tra AI Quota tốc độ O(log n))*, `idx_ai_usage_created (created_at DESC)`.
 16. **`audit_logs`**
-    - `id UUID PK`, `user_id UUID FK -> users(id) ON DELETE SET NULL`, `action VARCHAR(80) NOT NULL` (vd: `auth.login`, `payment.succeeded`, `subscription.upgraded`, `portfolio.published`), `resource_type VARCHAR(48) NOT NULL`, `resource_id UUID`, `ip_address INET`, `user_agent VARCHAR(300)`, `metadata JSONB NOT NULL DEFAULT '{}'`, `created_at TIMESTAMPTZ NOT NULL`.
+    - `id UUID PK`, `user_id UUID FK -> users(id) ON DELETE SET NULL`, `action VARCHAR(80) NOT NULL` (vd: `auth.login`, `payment.succeeded`, `subscription.upgraded`, `portfolio.published`, `resume.jd_suggestion_synced`), `resource_type VARCHAR(48) NOT NULL`, `resource_id UUID`, `ip_address INET`, `user_agent VARCHAR(300)`, `metadata JSONB NOT NULL DEFAULT '{}'`, `created_at TIMESTAMPTZ NOT NULL`.
     - Indexes: `idx_audit_logs_user_created (user_id, created_at DESC)`, `idx_audit_logs_action_created (action, created_at DESC)`.
+
+#### Migration `013_resume_jd_matches` *(P8.13 — 2 bảng lưu lịch sử chấm JD & đồng bộ Hồ sơ)*
+31. **`resume_jd_matches`**
+    - `id UUID PK`, `user_id UUID NOT NULL FK -> users(id) ON DELETE CASCADE`, `resume_id UUID NOT NULL FK -> resumes(id) ON DELETE CASCADE`, `job_title VARCHAR(160)`, `job_description TEXT NOT NULL`, `language VARCHAR(8) NOT NULL DEFAULT 'vi'`, `match_score SMALLINT NOT NULL CHECK (match_score BETWEEN 0 AND 100)`, `summary TEXT NOT NULL`, `matched_keywords JSONB NOT NULL DEFAULT '[]'`, `missing_keywords JSONB NOT NULL DEFAULT '[]'`, `model_used VARCHAR(64) NOT NULL`, `latency_ms INTEGER NOT NULL DEFAULT 0`, `created_at TIMESTAMPTZ NOT NULL`, `updated_at TIMESTAMPTZ NOT NULL`, `deleted_at TIMESTAMPTZ`.
+    - Indexes: `idx_resume_jd_matches_resume_created (resume_id, created_at)`, `idx_resume_jd_matches_user_created (user_id, created_at)`.
+32. **`resume_jd_suggestions`**
+    - `id UUID PK`, `match_id UUID NOT NULL FK -> resume_jd_matches(id) ON DELETE CASCADE`, `user_id UUID NOT NULL FK -> users(id) ON DELETE CASCADE`, `sort_order SMALLINT NOT NULL DEFAULT 0`, `section VARCHAR(80) NOT NULL`, `current_excerpt TEXT NOT NULL`, `suggested_rewrite TEXT NOT NULL`, `reason TEXT NOT NULL`, `target_profile_section VARCHAR(24)` (`summary` | `experience`), `target_item_id UUID`, `target_label VARCHAR(320)`, `sync_status VARCHAR(16) NOT NULL DEFAULT 'unsynced' CHECK (sync_status IN ('unsynced', 'synced'))`, `sync_mode VARCHAR(16)` (`replace` | `append`), `synced_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ NOT NULL`, `updated_at TIMESTAMPTZ NOT NULL`, `deleted_at TIMESTAMPTZ`.
+    - Index: `idx_resume_jd_suggestions_match (match_id, sort_order)`.
 
 ---
 
 ## 6. Bảo mật, Vận hành & Khôi phục thảm họa (Security & Operations)
 
 ### 6.1 Kiến trúc Bảo mật (Security By Design — OWASP Top 10)
-- **Authentication & Authorization:** Xác thực JWT chữ ký **Supabase ES256 JWKS** (`pyjwt[crypto]`, kèm fallback HS256 cho dev/test) tại FastAPI Dependency; kiểm tra quyền sở hữu tài nguyên (IDOR protection: luôn filter `WHERE id = :id AND user_id = :current_user_id`); bật **Row Level Security (RLS)** trên toàn bộ 17 bảng `public` (16 bảng nghiệp vụ + `alembic_version`) trên Supabase Cloud.
+- **Authentication & Authorization:** Xác thực JWT chữ ký **Supabase ES256 JWKS** (`pyjwt[crypto]`, kèm fallback HS256 cho dev/test) tại FastAPI Dependency; kiểm tra quyền sở hữu tài nguyên (IDOR protection: luôn filter `WHERE id = :id AND user_id = :current_user_id`); bật **Row Level Security (RLS)** trên các bảng `public` (32 bảng nghiệp vụ: 16 MVP + 14 Growth v2.1 + 2 P8.13 JD Match, cùng `alembic_version`) trên Supabase Cloud.
 - **Database Resilience & CORS Safety:** Chuẩn hóa `DATABASE_URL` sang `postgresql+asyncpg://` + TLS SSL (`database.py`), hỗ trợ Supabase IPv4 Session Pooler, escape `%` -> `%%` trong `alembic/env.py`; xử lý `SQLAlchemyError`/`OSError` bằng HTTP `503 DATABASE_UNAVAILABLE` trong chuỗi CORS middleware (`exceptions.py`).
 - **Password & Secrets:** Hashing ủy thác cho Supabase Auth (bcrypt/Argon2); cấm tuyệt đối hardcode secrets; quản lý qua `.env` nạp bằng Pydantic `BaseSettings`, file `.env`, `backend/.env`, `frontend/.env.local` và `backend/.local_storage/` nằm trong `.gitignore`.
 - **Rate Limiting (Redis / Upstash TLS Sliding Window):**

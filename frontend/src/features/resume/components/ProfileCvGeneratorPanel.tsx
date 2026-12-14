@@ -1,10 +1,11 @@
 "use client";
 
-import { FileCheck2, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, FileCheck2, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AiProgressStepper } from "@/components/shared/AiProgressStepper";
 import { OutputLanguageSelector } from "@/components/shared/OutputLanguageSelector";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,37 +25,36 @@ interface ProfileCvGeneratorPanelProps {
   profile: ProfileResponse | undefined;
   isProfileLoading: boolean;
   isScoring: boolean;
-  onScoreGeneratedCv: (resumeId: string, language: Locale) => void;
-  onQuotaExceeded: () => void;
+  targetRole: string;
+  onTargetRoleChange: (value: string) => void;
+  outputLanguage: Locale;
+  onOutputLanguageChange: (lang: Locale) => void;
+  generated: ResumeGenerateFromProfileResponse | null;
+  onGenerated: (res: ResumeGenerateFromProfileResponse) => void;
+  onContinueToStep2: (resumeId: string, language: Locale) => void;
+  onQuotaExceeded: (reason?: string) => void;
 }
 
 export function ProfileCvGeneratorPanel({
   profile,
   isProfileLoading,
   isScoring,
-  onScoreGeneratedCv,
+  targetRole,
+  onTargetRoleChange,
+  outputLanguage,
+  onOutputLanguageChange,
+  generated,
+  onGenerated,
+  onContinueToStep2,
   onQuotaExceeded,
 }: ProfileCvGeneratorPanelProps) {
   const { locale } = useI18n();
   const t = getResumeDict(locale);
   const g = t.generator;
+  const w = t.workflow;
 
   const generateMutation = useGenerateResumeFromProfileMutation();
-
-  const [targetRole, setTargetRole] = useState("");
-  const [outputLanguage, setOutputLanguage] = useState<Locale>(locale);
   const [includeAvatar, setIncludeAvatar] = useState(false);
-  const [generated, setGenerated] = useState<ResumeGenerateFromProfileResponse | null>(null);
-
-  useEffect(() => {
-    setOutputLanguage(locale);
-  }, [locale]);
-
-  useEffect(() => {
-    if (profile?.target_role && !targetRole) {
-      setTargetRole(profile.target_role);
-    }
-  }, [profile?.target_role, targetRole]);
 
   const expCount = profile?.experiences.length ?? 0;
   const eduCount = profile?.educations.length ?? 0;
@@ -77,10 +77,10 @@ export function ProfileCvGeneratorPanel({
         language: outputLanguage,
         include_avatar: includeAvatar,
       });
-      setGenerated(res);
+      onGenerated(res);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 402) {
-        onQuotaExceeded();
+        onQuotaExceeded(error.message);
       }
     }
   }
@@ -92,7 +92,7 @@ export function ProfileCvGeneratorPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <FileCheck2 className="h-5 w-5 text-primary" />
-              {g.cardTitle}
+              {w.stepPrefix} 1 · {g.cardTitle}
             </CardTitle>
             <Link href="/profile" className="text-xs font-semibold text-primary hover:underline">
               {g.editProfileLink}
@@ -104,12 +104,26 @@ export function ProfileCvGeneratorPanel({
           {isProfileLoading ? (
             <Skeleton className="h-24 w-full" />
           ) : (
-            <div className="space-y-2.5 rounded-xl border border-border bg-surface-muted/40 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                  <ShieldCheck className="h-4 w-4 text-success" />
-                  {g.factsTitle}
-                </span>
+            <div className="space-y-3 rounded-xl border border-border bg-surface-muted/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {profile ? (
+                    <UserAvatar
+                      src={profile.avatar_url}
+                      name={profile.full_name}
+                      size="sm"
+                    />
+                  ) : null}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-foreground">
+                      {profile?.full_name || "CareerOS User"}
+                    </p>
+                    <p className="flex items-center gap-1 text-[11px] text-text-secondary">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" />
+                      {g.factsTitle}
+                    </p>
+                  </div>
+                </div>
                 {taxonomyBreadcrumb ? (
                   <Badge variant="outline" className="max-w-full truncate text-[11px]">
                     {taxonomyBreadcrumb}
@@ -126,13 +140,26 @@ export function ProfileCvGeneratorPanel({
                 <Badge variant={certCount > 0 ? "success" : "outline"}>
                   {g.certCount(certCount)}
                 </Badge>
+                <Badge variant="ai" className="font-mono uppercase">
+                  {outputLanguage === "vi" ? "🇻🇳 VI" : "🇬🇧 EN"}
+                </Badge>
               </div>
               <p className="text-[11px] text-text-muted">{g.emptySectionsNote}</p>
             </div>
           )}
 
           {!isProfileLoading && !hasAnyFacts ? (
-            <Alert variant="warning">{g.insufficientProfile}</Alert>
+            <Alert variant="warning">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>{g.insufficientProfile}</span>
+                <Button size="sm" asChild>
+                  <Link href="/profile">
+                    {w.updateProfileBtn}
+                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              </div>
+            </Alert>
           ) : null}
 
           <div className="grid gap-4 lg:grid-cols-12">
@@ -141,7 +168,7 @@ export function ProfileCvGeneratorPanel({
               <Input
                 id="gen-cv-target-role"
                 value={targetRole}
-                onChange={(e) => setTargetRole(e.target.value)}
+                onChange={(e) => onTargetRoleChange(e.target.value)}
                 placeholder={t.targetRolePlaceholder}
               />
             </div>
@@ -151,7 +178,7 @@ export function ProfileCvGeneratorPanel({
                 id="gen-cv-language"
                 label={g.outputLangLabel}
                 value={outputLanguage}
-                onChange={setOutputLanguage}
+                onChange={onOutputLanguageChange}
                 disabled={generateMutation.isPending}
               />
             </div>
@@ -191,7 +218,7 @@ export function ProfileCvGeneratorPanel({
           result={generated}
           avatarUrl={profile?.avatar_url}
           isScoring={isScoring}
-          onScoreNow={onScoreGeneratedCv}
+          onScoreNow={onContinueToStep2}
         />
       ) : null}
     </div>

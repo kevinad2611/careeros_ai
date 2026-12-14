@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, FileDown, FileText, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileDown, FileText, ShieldCheck } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,9 @@ export function AtsCvPreviewCard({
   onScoreNow,
 }: AtsCvPreviewCardProps) {
   const { locale } = useI18n();
-  const g = getResumeDict(locale).generator;
+  const resumeDict = getResumeDict(locale);
+  const g = resumeDict.generator;
+  const w = resumeDict.workflow;
   const doc = result.cv_document;
   const docHeadings = getResumeDict(doc.language).generator.headings;
 
@@ -66,8 +68,8 @@ export function AtsCvPreviewCard({
               disabled={isScoring}
               onClick={() => onScoreNow(result.resume_id, result.language)}
             >
-              <Sparkles className="mr-1.5 h-4 w-4" />
-              {g.scoreNow}
+              <span>{w.continueToStep2Cta}</span>
+              <ArrowRight className="ml-1.5 h-4 w-4" />
             </Button>
           </div>
         </CardContent>

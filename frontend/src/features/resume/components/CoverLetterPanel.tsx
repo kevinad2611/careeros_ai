@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Copy, Download, Loader2, Mail, Sparkles } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Check, CheckCircle2, Copy, Download, Loader2, Mail, Sparkles } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { OutputLanguageSelector } from "@/components/shared/OutputLanguageSelector";
 import { Badge } from "@/components/ui/badge";
@@ -16,32 +16,51 @@ import {
 } from "@/features/growth/hooks";
 import type { CoverLetterTone } from "@/features/growth/schemas";
 import { ApiClientError } from "@/lib/api-client";
-import { useI18n, type Locale } from "@/lib/i18n";
+import { getResumeDict, useI18n, type Locale } from "@/lib/i18n";
 import type { ResumeListItem } from "../schemas";
 
 interface CoverLetterPanelProps {
   resumes: ResumeListItem[];
+  selectedResumeId: string;
+  onSelectResumeId: (id: string) => void;
+  companyName: string;
+  onCompanyNameChange: (value: string) => void;
+  jobTitle: string;
+  onJobTitleChange: (value: string) => void;
+  jobDescription: string;
+  onJobDescriptionChange: (value: string) => void;
+  outputLanguage: Locale;
+  onOutputLanguageChange: (lang: Locale) => void;
+  carriedJdFromStep3: boolean;
   onQuotaExceeded: (reason?: string) => void;
 }
 
-export function CoverLetterPanel({ resumes, onQuotaExceeded }: CoverLetterPanelProps) {
+export function CoverLetterPanel({
+  resumes,
+  selectedResumeId,
+  onSelectResumeId,
+  companyName,
+  onCompanyNameChange,
+  jobTitle,
+  onJobTitleChange,
+  jobDescription,
+  onJobDescriptionChange,
+  outputLanguage,
+  onOutputLanguageChange,
+  carriedJdFromStep3,
+  onQuotaExceeded,
+}: CoverLetterPanelProps) {
   const { locale, isVi } = useI18n();
+  const w = getResumeDict(locale).workflow;
   const listQuery = useCoverLettersQuery();
   const generateMutation = useGenerateCoverLetterMutation();
 
-  const [companyName, setCompanyName] = useState("");
-  const [jobTitle, setJobTitle] = useState("");
-  const [jobDescription, setJobDescription] = useState("");
-  const [resumeId, setResumeId] = useState<string>("");
   const [tone, setTone] = useState<CoverLetterTone>("professional");
-  const [outputLanguage, setOutputLanguage] = useState<Locale>(locale);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    setOutputLanguage(locale);
-  }, [locale]);
-
   const activeLetter = generateMutation.data ?? listQuery.data?.[0] ?? null;
+  const selectedResume = resumes.find((r) => r.resume_id === selectedResumeId) ?? null;
+  const hasCarriedContext = Boolean(selectedResume || jobTitle.trim() || carriedJdFromStep3);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -51,7 +70,7 @@ export function CoverLetterPanel({ resumes, onQuotaExceeded }: CoverLetterPanelP
         company_name: companyName.trim(),
         job_title: jobTitle.trim(),
         job_description: jobDescription.trim(),
-        resume_id: resumeId || null,
+        resume_id: selectedResumeId || null,
         tone,
         language: outputLanguage,
       });
@@ -92,29 +111,52 @@ export function CoverLetterPanel({ resumes, onQuotaExceeded }: CoverLetterPanelP
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Mail className="h-4 w-4 text-primary" />
+            {w.stepPrefix} 4 ·{" "}
             {isVi
               ? "Tạo Thư ứng tuyển AI (Cover Letter · Zero Hallucination)"
               : "AI Cover Letter Generator (Zero Hallucination)"}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {hasCarriedContext ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-3.5 py-2.5 text-xs">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+              <span className="font-medium text-foreground">{w.coverLetterContextTitle}</span>
+              {selectedResume ? (
+                <Badge variant="outline" className="max-w-[260px] truncate text-[11px]">
+                  {w.contextCvCarried(selectedResume.file_name)}
+                </Badge>
+              ) : null}
+              {jobTitle.trim() ? (
+                <Badge variant="outline" className="text-[11px]">
+                  {w.contextRoleCarried(jobTitle.trim())}
+                </Badge>
+              ) : null}
+              {carriedJdFromStep3 ? (
+                <Badge variant="success" className="text-[11px]">
+                  {w.contextJdCarried}
+                </Badge>
+              ) : null}
+            </div>
+          ) : null}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="cl-company">{isVi ? "Tên công ty" : "Company Name"}</Label>
+                <Label htmlFor="cl-company">{isVi ? "Tên công ty" : "Company Name"} *</Label>
                 <Input
                   id="cl-company"
                   value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
+                  onChange={(e) => onCompanyNameChange(e.target.value)}
                   placeholder="ECCO Vietnam, FPT Software..."
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cl-title">{isVi ? "Vị trí ứng tuyển" : "Target Job Title"}</Label>
+                <Label htmlFor="cl-title">{isVi ? "Vị trí ứng tuyển" : "Target Job Title"} *</Label>
                 <Input
                   id="cl-title"
                   value={jobTitle}
-                  onChange={(e) => setJobTitle(e.target.value)}
+                  onChange={(e) => onJobTitleChange(e.target.value)}
                   placeholder="IT Manager, Senior Data Analyst..."
                 />
               </div>
@@ -125,8 +167,8 @@ export function CoverLetterPanel({ resumes, onQuotaExceeded }: CoverLetterPanelP
                 <Label htmlFor="cl-cv">{isVi ? "CV tham chiếu (tùy chọn)" : "Reference CV (Optional)"}</Label>
                 <select
                   id="cl-cv"
-                  value={resumeId}
-                  onChange={(e) => setResumeId(e.target.value)}
+                  value={selectedResumeId}
+                  onChange={(e) => onSelectResumeId(e.target.value)}
                   className="flex h-10 w-full rounded-md border border-border bg-surface px-3 text-sm"
                 >
                   <option value="">{isVi ? "Chỉ dùng Hồ sơ cá nhân" : "Profile data only"}</option>
@@ -153,12 +195,12 @@ export function CoverLetterPanel({ resumes, onQuotaExceeded }: CoverLetterPanelP
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="cl-jd">{isVi ? "Mô tả công việc (JD)" : "Job Description (JD)"}</Label>
+              <Label htmlFor="cl-jd">{isVi ? "Mô tả công việc (JD)" : "Job Description (JD)"} *</Label>
               <Textarea
                 id="cl-jd"
                 rows={5}
                 value={jobDescription}
-                onChange={(e) => setJobDescription(e.target.value)}
+                onChange={(e) => onJobDescriptionChange(e.target.value)}
                 placeholder={
                   isVi
                     ? "Dán mô tả công việc (tối thiểu 30 ký tự) để AI đối chiếu với kinh nghiệm thật của bạn..."
@@ -171,7 +213,7 @@ export function CoverLetterPanel({ resumes, onQuotaExceeded }: CoverLetterPanelP
               <OutputLanguageSelector
                 id="cover-letter-output-lang"
                 value={outputLanguage}
-                onChange={setOutputLanguage}
+                onChange={onOutputLanguageChange}
                 label={isVi ? "Ngôn ngữ Thư ứng tuyển" : "Cover Letter Language"}
                 disabled={generateMutation.isPending}
               />

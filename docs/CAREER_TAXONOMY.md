@@ -123,6 +123,6 @@ career-taxonomy/
    - Nếu chọn `industry_sector_code` (Cấp 2) thì bắt buộc `industry_group_code` (Cấp 1) phải là cha hợp lệ. Sai phân cấp trả về HTTP `422 VALIDATION_ERROR`.
 2. **Nguồn dữ liệu chuẩn (Single Source of Truth):**
    - Backend định nghĩa tại `backend/app/modules/profile/taxonomy.py` và cung cấp qua `GET /api/v1/users/career-taxonomy`.
-   - Frontend đồng bộ kiểu chặt tại `frontend/src/features/profile/taxonomy.ts` và render qua `CareerTaxonomySelector.tsx` trên `/profile`.
+   - Frontend đồng bộ kiểu chặt tại `frontend/src/features/profile/taxonomy.ts` và render qua `CareerTaxonomySelector.tsx` xuyên suốt `/register`, `/verify-email`, `/profile` (Bước 1 — bắt buộc Cấp 1 trong Guided Mode), đồng thời cấp danh sách chip gợi ý kỹ năng nhanh **0 lượt AI** theo 4 Nhóm ngành lớn tại Bước 4 (`SkillsTab.tsx`), hiển thị breadcrumb trên `/dashboard`, `/resume`, `/career`, `/portfolio`, `/p/[slug]` và Landing Page (`/`).
 3. **Làm giàu AI Gateway Context:**
-   - Đường dẫn phân cấp `career_taxonomy_path` (VD: `Công nghệ & Dữ liệu / Công nghệ thông tin (IT) & Phần mềm / Quản trị hệ thống`) được tự động nạp vào block `CONTEXT` của **AI Resume Analyzer**, **AI Career Coach** và **AI Portfolio Generator**.
+   - Đường dẫn phân cấp `career_taxonomy_path` (VD: `Công nghệ & Dữ liệu / Công nghệ thông tin (IT) & Phần mềm / Quản trị hệ thống`) được tự động nạp vào block `CONTEXT` của toàn bộ tác vụ AI đa ngành (**AI Resume Analyzer, ATS CV Generator, CV-vs-JD Match, Cover Letter, AI Career Coach, AI Portfolio Generator, AI Interview Coach, Salary Intelligence & Learning Engine**).

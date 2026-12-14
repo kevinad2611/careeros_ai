@@ -553,6 +553,9 @@ async def test_match_resume_with_jd_returns_score_keywords_and_rewrites(
     mock_db.add = MagicMock()
     mock_db.flush = AsyncMock()
     mock_db.commit = AsyncMock()
+    experiences_result = MagicMock()
+    experiences_result.all = MagicMock(return_value=[])
+    mock_db.scalars = AsyncMock(return_value=experiences_result)
 
     jd_payload = {
         "match_score": 78,
@@ -616,3 +619,205 @@ async def test_match_resume_with_jd_returns_score_keywords_and_rewrites(
     assert body["match_score"] == 78
     assert "ITIL v4" in body["missing_keywords"]
     assert len(body["rewrite_suggestions"]) == 2
+    # P8.13: result is persisted and returned with stable ids + sync metadata
+    assert body["match_id"]
+    assert body["job_description"].startswith("We are looking for an IT Manager")
+    first, second = body["rewrite_suggestions"]
+    assert first["id"] and first["sync_status"] == "unsynced"
+    assert second["target_profile_section"] == "summary"
+    added_types = {type(call.args[0]).__name__ for call in mock_db.add.call_args_list}
+    assert {"ResumeJDMatch", "ResumeJDSuggestion"} <= added_types
+
+
+def _make_experience(user_id: uuid.UUID, description: str, position: str = "IT Specialist"):
+    from datetime import date
+
+    from app.modules.profile.models import Experience
+
+    return Experience(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        company="ECCO Vietnam",
+        position=position,
+        start_date=date(2018, 10, 1),
+        is_current=True,
+        description=description,
+        sort_order=0,
+    )
+
+
+def test_p813_resolve_target_matches_experience_by_excerpt_and_summary_by_section() -> None:
+    from app.modules.resume.schemas import JDSyncSection
+    from app.modules.resume.service import resolve_jd_suggestion_target
+
+    uid = uuid.uuid4()
+    exp_a = _make_experience(uid, "- Administer Microsoft 365 and Azure AD for 500 users.")
+    exp_b = _make_experience(uid, "- Support OT production lines.", position="IT Support")
+
+    section, item_id, label = resolve_jd_suggestion_target(
+        "Work Experience", "Administer Microsoft 365 and Azure AD for 500 users.", [exp_a, exp_b]
+    )
+    assert section == JDSyncSection.EXPERIENCE
+    assert item_id == exp_a.id
+    assert label == "IT Specialist @ ECCO Vietnam"
+
+    section, item_id, _ = resolve_jd_suggestion_target(
+        "Tóm tắt chuyên môn", "Dedicated IT professional", [exp_a, exp_b]
+    )
+    assert section == JDSyncSection.SUMMARY
+    assert item_id is None
+
+    # Ambiguous: generic experience section with multiple roles -> user must choose
+    section, item_id, _ = resolve_jd_suggestion_target(
+        "Kinh nghiệm làm việc", "Completely unrelated sentence here", [exp_a, exp_b]
+    )
+    assert section is None and item_id is None
+
+
+def test_p813_apply_rewrite_replace_in_place_and_append_without_data_loss() -> None:
+    from app.modules.resume.schemas import JDSyncMode
+    from app.modules.resume.service import apply_jd_rewrite
+
+    existing = "- Line A kept.\n- Managed Microsoft 365.\n- Line C kept."
+    new_text, in_place = apply_jd_rewrite(
+        existing, "Managed Microsoft 365.", "Governed Microsoft 365 tenant.", JDSyncMode.REPLACE
+    )
+    assert in_place is True
+    assert new_text == "- Line A kept.\n- Governed Microsoft 365 tenant.\n- Line C kept."
+
+    appended, in_place = apply_jd_rewrite(
+        existing, "not present", "- New JD-aligned bullet.", JDSyncMode.APPEND
+    )
+    assert in_place is False
+    assert appended.startswith(existing) and appended.endswith("- New JD-aligned bullet.")
+
+    # Appending the same rewrite twice must not duplicate it
+    again, _ = apply_jd_rewrite(appended, "x", "- New JD-aligned bullet.", JDSyncMode.APPEND)
+    assert again == appended
+
+
+async def test_p813_sync_suggestion_updates_experience_and_marks_synced(
+    client: AsyncClient,
+) -> None:
+    from app.modules.resume.models import ResumeJDMatch, ResumeJDSuggestion
+
+    user_id = uuid.uuid4()
+    supabase_uid = uuid.uuid4()
+    user = User(
+        id=user_id,
+        supabase_uid=supabase_uid,
+        email="sync@careeros.ai",
+        full_name="Trần Mạnh Hùng",
+        user_class="it_manager",
+        is_active=True,
+    )
+    match_row = ResumeJDMatch(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        resume_id=uuid.uuid4(),
+        job_description="JD text",
+        language="vi",
+        match_score=80,
+        summary="ok",
+        matched_keywords=[],
+        missing_keywords=[],
+        model_used="gpt",
+        latency_ms=10,
+    )
+    experience = _make_experience(user_id, "- Managed Microsoft 365.\n- Other bullet.")
+    suggestion = ResumeJDSuggestion(
+        id=uuid.uuid4(),
+        match_id=match_row.id,
+        user_id=user_id,
+        sort_order=0,
+        section="Kinh nghiệm làm việc",
+        current_excerpt="Managed Microsoft 365.",
+        suggested_rewrite="Governed Microsoft 365 tenant with ITIL v4 change control.",
+        reason="Align with ITIL keyword.",
+        sync_status="unsynced",
+    )
+
+    mock_db = MagicMock()
+    mock_db.scalar = AsyncMock(side_effect=[user, match_row, suggestion, experience])
+    mock_db.add = MagicMock()
+    mock_db.flush = AsyncMock()
+    mock_db.commit = AsyncMock()
+
+    app.dependency_overrides[get_db] = lambda: mock_db
+    app.dependency_overrides[get_resume_service] = lambda: ResumeService(
+        storage_client=MagicMock(),
+        ai_gateway=MagicMock(),
+    )
+
+    resp = await client.post(
+        f"/api/v1/resume/jd-matches/{match_row.id}/suggestions/{suggestion.id}/sync",
+        headers={"Authorization": f"Bearer {_make_jwt(str(supabase_uid))}"},
+        json={
+            "target_section": "experience",
+            "target_item_id": str(experience.id),
+            "mode": "replace",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()["data"]
+    assert body["replaced_excerpt"] is True
+    assert body["target_label"] == "IT Specialist @ ECCO Vietnam"
+    assert body["suggestion"]["sync_status"] == "synced"
+    assert experience.description == (
+        "- Governed Microsoft 365 tenant with ITIL v4 change control.\n- Other bullet."
+    )
+    assert suggestion.sync_mode == "replace" and suggestion.synced_at is not None
+
+
+async def test_p813_sync_experience_requires_target_item(client: AsyncClient) -> None:
+    from app.modules.resume.models import ResumeJDMatch, ResumeJDSuggestion
+
+    user_id = uuid.uuid4()
+    supabase_uid = uuid.uuid4()
+    user = User(
+        id=user_id,
+        supabase_uid=supabase_uid,
+        email="sync2@careeros.ai",
+        full_name="Test User",
+        user_class="engineer",
+        is_active=True,
+    )
+    match_row = ResumeJDMatch(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        resume_id=uuid.uuid4(),
+        job_description="JD",
+        language="en",
+        match_score=50,
+        summary="ok",
+        model_used="gpt",
+        latency_ms=1,
+    )
+    suggestion = ResumeJDSuggestion(
+        id=uuid.uuid4(),
+        match_id=match_row.id,
+        user_id=user_id,
+        sort_order=0,
+        section="Experience",
+        current_excerpt="abc def",
+        suggested_rewrite="rewritten text here",
+        reason="because",
+        sync_status="unsynced",
+    )
+    mock_db = MagicMock()
+    mock_db.scalar = AsyncMock(side_effect=[user, match_row, suggestion])
+    mock_db.commit = AsyncMock()
+    app.dependency_overrides[get_db] = lambda: mock_db
+    app.dependency_overrides[get_resume_service] = lambda: ResumeService(
+        storage_client=MagicMock(),
+        ai_gateway=MagicMock(),
+    )
+
+    resp = await client.post(
+        f"/api/v1/resume/jd-matches/{match_row.id}/suggestions/{suggestion.id}/sync",
+        headers={"Authorization": f"Bearer {_make_jwt(str(supabase_uid))}"},
+        json={"target_section": "experience", "mode": "append"},
+    )
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "JD_SYNC_TARGET_REQUIRED"
+    mock_db.commit.assert_not_awaited()
