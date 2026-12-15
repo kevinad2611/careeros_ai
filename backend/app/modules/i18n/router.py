@@ -136,3 +136,18 @@ async def get_translation_job_status(
         data=BilingualContentService._map_job(job).model_dump(mode="json"),
         request_id=request.state.request_id,
     )
+
+
+@router.post("/jobs/{job_id}/retry")
+async def retry_my_translation_job(
+    request: Request,
+    job_id: uuid.UUID,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
+    job = await BilingualContentService.retry_translation_job(db, user=user, job_id=job_id)
+    return build_success_envelope(
+        data=job.model_dump(mode="json"),
+        request_id=request.state.request_id,
+    )

@@ -1,11 +1,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import build_success_envelope
+from app.core.rate_limit import RateLimiter
 from app.core.security import AuthenticatedUser, get_current_user
 from app.modules.admin.rbac import AdminContext, require_permission
 from app.modules.auth.service import AuthService
@@ -33,6 +35,9 @@ async def list_public_payment_gateways(
     )
 
 
+_billing_order_limiter = RateLimiter()
+
+
 @router.post("/billing/orders")
 async def create_billing_order(
     request: Request,
@@ -40,6 +45,12 @@ async def create_billing_order(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, object]:
+    settings = get_settings()
+    await _billing_order_limiter.check_limit(
+        key=f"billing_orders:{current_user.user_id}",
+        max_requests=settings.rate_limit_billing_orders_per_hour,
+        window_seconds=3600,
+    )
     user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
     order = await BillingService.create_order(db, user=user, req=payload)
     return build_success_envelope(
@@ -138,6 +149,26 @@ async def reject_admin_reconciliation(
     )
     return build_success_envelope(
         data=item.model_dump(mode="json"),
+        request_id=request.state.request_id,
+    )
+
+
+@router.post("/admin/payment-reconciliations/import-statement")
+async def import_admin_vcb_statement(
+    request: Request,
+    file: Annotated[UploadFile, File(...)],
+    ctx: Annotated[AdminContext, Depends(require_permission("payments:reconcile"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    raw_bytes = await file.read()
+    summary = await BillingService.import_bank_statement_csv(
+        db,
+        actor=ctx,
+        filename=file.filename or "statement.csv",
+        raw_bytes=raw_bytes,
+    )
+    return build_success_envelope(
+        data=summary.model_dump(mode="json"),
         request_id=request.state.request_id,
     )
 

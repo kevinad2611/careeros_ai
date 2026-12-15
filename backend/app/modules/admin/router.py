@@ -2,6 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -276,3 +277,44 @@ async def list_admin_audit_logs(
         page_size=page_size,
     )
     return build_success_envelope(result.model_dump(mode="json"), request.state.request_id)
+
+
+@router.get("/ai-ops/summary")
+async def get_admin_ai_ops_summary(
+    request: Request,
+    _ctx: Annotated[AdminContext, Depends(require_permission("ai_governance:read"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    billing_month: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None,
+) -> dict[str, object]:
+    """Return AI FinOps metrics, model/feature breakdown, and 20%/25% revenue cost alerts."""
+    summary = await AdminService.get_ai_ops_summary(db, billing_month=billing_month)
+    return build_success_envelope(summary.model_dump(mode="json"), request.state.request_id)
+
+
+@router.get("/revenue/summary")
+async def get_admin_revenue_summary(
+    request: Request,
+    _ctx: Annotated[AdminContext, Depends(require_permission("payments:read"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    billing_month: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None,
+) -> dict[str, object]:
+    """Return Revenue Analytics separating Cash Collected, Recognized Revenue, MRR & Refunds."""
+    summary = await AdminService.get_revenue_analytics(db, billing_month=billing_month)
+    return build_success_envelope(summary.model_dump(mode="json"), request.state.request_id)
+
+
+@router.get("/revenue/export")
+async def export_admin_revenue_csv(
+    _ctx: Annotated[AdminContext, Depends(require_permission("payments:read"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    billing_month: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None,
+) -> Response:
+    """Export Finance CSV reconciled with Payment Ledger in Asia/Ho_Chi_Minh display timezone."""
+    filename, csv_body = await AdminService.export_revenue_ledger_csv(
+        db, billing_month=billing_month
+    )
+    return Response(
+        content=csv_body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

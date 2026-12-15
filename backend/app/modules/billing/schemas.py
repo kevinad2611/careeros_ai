@@ -71,6 +71,27 @@ class RefundOrderRequest(BaseModel):
     reason: str = Field(min_length=5, max_length=500)
 
 
+class StatementImportRowResult(BaseModel):
+    row_number: int
+    bank_txn_id: str
+    amount_vnd: int
+    description: str
+    outcome: Literal["matched", "mismatch", "duplicate_skipped", "unmatched", "invalid_skipped"]
+    order_code: str | None = None
+    reason: str | None = None
+
+
+class StatementImportSummaryResponse(BaseModel):
+    filename: str
+    total_rows: int
+    matched_count: int
+    mismatch_count: int
+    duplicate_count: int
+    unmatched_count: int
+    invalid_count: int
+    rows: list[StatementImportRowResult]
+
+
 class ReconciliationItemResponse(BaseModel):
     id: uuid.UUID
     order_id: uuid.UUID

@@ -24,11 +24,14 @@ from app.modules.subscription.models import Subscription
 
 def _make_jwt(supabase_uid: str) -> str:
     settings = get_settings()
+    now = datetime.now(UTC)
     return jwt.encode(
         {
             "sub": supabase_uid,
             "email": "admin@careeros.ai",
-            "exp": datetime.now(UTC) + timedelta(hours=1),
+            "aal": "aal2",
+            "iat": int(now.timestamp()),
+            "exp": now + timedelta(hours=1),
         },
         settings.supabase_jwt_secret,
         algorithm=settings.jwt_algorithm,

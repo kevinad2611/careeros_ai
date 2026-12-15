@@ -1,8 +1,9 @@
 import uuid
+from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, status
+from fastapi import Depends, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -169,6 +170,8 @@ async def count_monthly_ai_usage(
 
 
 async def enforce_ai_quota_for_user(db: AsyncSession, user_id: uuid.UUID) -> None:
+    from app.modules.catalog.models import QuotaReservation
+
     settings = get_settings()
     if settings.is_ai_quota_bypassed:
         return
@@ -190,8 +193,32 @@ async def enforce_ai_quota_for_user(db: AsyncSession, user_id: uuid.UUID) -> Non
     )
     bonus = int(getattr(subscription, "bonus_ai_credits", 0) or 0) if subscription else 0
     limit = base_limit + bonus
-    used = await count_monthly_ai_usage(db, user_id)
-    if used >= limit:
+    month = current_billing_month_utc()
+    used_and_reserved = int(
+        (
+            await db.scalar(
+                select(
+                    select(func.count(AIUsageLog.id))
+                    .where(
+                        AIUsageLog.user_id == user_id,
+                        AIUsageLog.billing_month == month,
+                        AIUsageLog.status == "succeeded",
+                        AIUsageLog.billable.is_(True),
+                    )
+                    .scalar_subquery()
+                    + select(func.coalesce(func.sum(QuotaReservation.units), 0))
+                    .where(
+                        QuotaReservation.user_id == user_id,
+                        QuotaReservation.billing_month == month,
+                        QuotaReservation.status == "reserved",
+                    )
+                    .scalar_subquery()
+                )
+            )
+        )
+        or 0
+    )
+    if used_and_reserved >= limit:
         raise AppException(
             code="AI_QUOTA_EXCEEDED",
             message=(
@@ -205,10 +232,50 @@ async def enforce_ai_quota_for_user(db: AsyncSession, user_id: uuid.UUID) -> Non
 
 
 async def require_ai_quota(
+    request: Request,
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> None:
+) -> AsyncGenerator[None, None]:
+    """Unified concurrency-safe, retry-safe AI quota dependency (Phase 10 Group E1).
+
+    Reserves quota via `quota_ledger.reserve_ai_quota_idempotent` (`SELECT ... FOR UPDATE`),
+    commits on handler success, and releases on unhandled error so failed calls never burn quota.
+    """
     from app.modules.auth.service import AuthService
+    from app.modules.catalog.quota_ledger import (
+        commit_quota_reservation,
+        release_quota_reservation,
+        reserve_ai_quota_idempotent,
+    )
 
     user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
-    await enforce_ai_quota_for_user(db, user.id)
+    if not isinstance(db, AsyncSession):
+        await enforce_ai_quota_for_user(db, user.id)
+        yield
+        return
+
+    idem_key = (
+        request.headers.get("Idempotency-Key")
+        or request.headers.get("X-Idempotency-Key")
+        or f"req:{uuid.uuid4()}"
+    ).strip()[:120]
+    feature = request.url.path[:64]
+
+    reservation, _is_replayed = await reserve_ai_quota_idempotent(
+        db,
+        user.id,
+        feature=feature,
+        idempotency_key=idem_key,
+        units=1,
+    )
+    try:
+        yield
+    except Exception:
+        if reservation is not None:
+            await release_quota_reservation(db, reservation)
+            await db.commit()
+        raise
+    else:
+        if reservation is not None:
+            await commit_quota_reservation(db, reservation)
+            await db.commit()

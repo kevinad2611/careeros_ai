@@ -4,6 +4,8 @@ import {
   Activity,
   ArrowLeft,
   Building2,
+  Cpu,
+  DollarSign,
   FileSearch,
   Flag,
   FolderTree,
@@ -85,6 +87,18 @@ export function AdminShell({ children }: AdminShellProps) {
       label: t.nav.reconciliations,
       icon: Building2,
       required: "payments:read",
+    },
+    {
+      href: "/admin/revenue",
+      label: locale === "vi" ? "Phân tích Doanh thu" : "Revenue Analytics",
+      icon: DollarSign,
+      required: "payments:read",
+    },
+    {
+      href: "/admin/ai-ops",
+      label: locale === "vi" ? "Vận hành AI (FinOps)" : "AI Operations (FinOps)",
+      icon: Cpu,
+      required: "ai_governance:read",
     },
     {
       href: "/admin/taxonomy",

@@ -1,14 +1,18 @@
+import socket
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.exceptions import AppException
+from app.core.metrics import TRANSLATION_JOB_FAILED_TOTAL
 from app.modules.ai_gateway.service import AIGatewayService
 from app.modules.audit.service import AuditService
 from app.modules.auth.models import User
@@ -63,6 +67,28 @@ async def _default_ai_translator(source_vi: str, protected_terms: list[str]) -> 
     return res.data.translated_en
 
 
+def _dispatch_translation_job_async(
+    job_id: uuid.UUID,
+    protected_terms: list[str] | None,
+) -> None:
+    """Best-effort non-blocking Celery enqueue with fast TCP broker probe."""
+    try:
+        parsed = urlparse(get_settings().redis_url)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 6379
+        with socket.create_connection((host, port), timeout=0.15):
+            pass
+        from app.modules.i18n.tasks import translate_content_job_task
+
+        translate_content_job_task.apply_async(
+            args=[str(job_id), protected_terms],
+            retry=False,
+        )
+    except Exception:
+        # Non-blocking: Vietnamese source is already persisted; worker can pick up later
+        pass
+
+
 class BilingualContentService:
     """Manages vi source-of-truth storage, async vi->en jobs, versioning & validation."""
 
@@ -113,6 +139,7 @@ class BilingualContentService:
     ) -> LocalePreferencesResponse:
         profile = await db.scalar(select(UserProfile).where(UserProfile.user_id == user.id))
         now = datetime.now(UTC)
+        prev_consent: bool | None = None
         if profile is None:
             profile = UserProfile(
                 id=uuid.uuid4(),
@@ -123,13 +150,32 @@ class BilingualContentService:
                 updated_at=now,
             )
             db.add(profile)
+            await db.flush()
         else:
+            prev_consent = bool(profile.bilingual_auto_translate_consent)
             profile.preferred_locale = req.preferred_locale
             if req.bilingual_auto_translate_consent is not None:
                 profile.bilingual_auto_translate_consent = bool(
                     req.bilingual_auto_translate_consent
                 )
             profile.updated_at = now
+
+        if (
+            req.bilingual_auto_translate_consent is not None
+            and prev_consent != bool(req.bilingual_auto_translate_consent)
+        ):
+            await AuditService.log_event(
+                db,
+                action="i18n.consent.updated",
+                resource_type="user_profile",
+                user_id=user.id,
+                resource_id=profile.id,
+                metadata={
+                    "previous_consent": prev_consent,
+                    "new_consent": bool(req.bilingual_auto_translate_consent),
+                    "preferred_locale": profile.preferred_locale,
+                },
+            )
         await db.commit()
         locale_val: LocaleCode = "en" if profile.preferred_locale == "en" else "vi"
         return LocalePreferencesResponse(
@@ -220,6 +266,9 @@ class BilingualContentService:
         db.add(job)
         await db.commit()
 
+        if job.status == "pending":
+            _dispatch_translation_job_async(job.id, req.protected_terms)
+
         source_resp = LocalizedFieldResponse(
             entity_type=vi_row.entity_type,
             entity_id=vi_row.entity_id,
@@ -288,6 +337,7 @@ class BilingualContentService:
             job.error_message = str(exc)[:500]
             job.status = "failed" if job.attempts >= int(job.max_attempts) else "pending"
             job.updated_at = now
+            TRANSLATION_JOB_FAILED_TOTAL.labels(error_code=job.error_code).inc()
             await AuditService.log_event(
                 db,
                 action="i18n.translation.failed",
@@ -315,6 +365,9 @@ class BilingualContentService:
             job.error_message = validation.error_message
             job.status = "failed" if job.attempts >= int(job.max_attempts) else "pending"
             job.updated_at = now
+            TRANSLATION_JOB_FAILED_TOTAL.labels(
+                error_code=validation.error_code or "VALIDATION_ERROR"
+            ).inc()
             await AuditService.log_event(
                 db,
                 action="i18n.translation.validation_failed",
@@ -540,4 +593,48 @@ class BilingualContentService:
             translation_status="ready",
             reviewed_at=en_row.reviewed_at,
             updated_at=en_row.updated_at,
+        )
+
+    @staticmethod
+    async def retry_translation_job(
+        db: AsyncSession,
+        *,
+        user: User,
+        job_id: uuid.UUID,
+        translator: TranslatorFn | None = None,
+    ) -> TranslationJobResponse:
+        """Reset a failed/pending job owned by user and re-process it (Group D2)."""
+        job = await db.scalar(
+            select(TranslationJob).where(
+                TranslationJob.id == job_id,
+                TranslationJob.requested_by == user.id,
+            )
+        )
+        if job is None:
+            raise AppException(
+                code="TRANSLATION_JOB_NOT_FOUND",
+                message="Translation job not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if job.status == "needs_review" and job.error_code == "CONSENT_REQUIRED":
+            profile = await db.scalar(select(UserProfile).where(UserProfile.user_id == user.id))
+            if not (profile and profile.bilingual_auto_translate_consent):
+                raise AppException(
+                    code="CONSENT_REQUIRED",
+                    message=(
+                        "Enable bilingual_auto_translate_consent before retrying a sensitive job."
+                    ),
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+        now = datetime.now(UTC)
+        job.status = "pending"
+        job.attempts = 0
+        job.error_code = None
+        job.error_message = None
+        job.updated_at = now
+        await db.commit()
+        return await BilingualContentService.process_translation_job(
+            db,
+            job_id=job.id,
+            translator=translator,
         )

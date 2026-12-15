@@ -46,3 +46,59 @@ groups:
           severity: warning
         annotations:
           summary: "AI endpoint p95 response time exceeded 10 seconds"
+
+  - name: careeros_enterprise_ops_alerts
+    rules:
+      - alert: CareerOSDatabaseUnavailable
+        expr: careeros_dependency_up{dependency="database"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CareerOS PostgreSQL database is unavailable"
+          description: "Deep health probe cannot execute SELECT 1 against PostgreSQL."
+
+      - alert: CareerOSRedisUnavailable
+        expr: careeros_dependency_up{dependency="redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CareerOS Redis cache/broker is unavailable"
+          description: "Rate limiting and Celery job broker cannot reach Redis."
+
+      - alert: CareerOSCeleryWorkerUnavailable
+        expr: careeros_dependency_up{dependency="celery"} == 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CareerOS Celery worker has no active consumers"
+          description: "Async bilingual translation and background jobs are stalled."
+
+      - alert: CareerOSPaymentMismatchDetected
+        expr: increase(careeros_payment_reconciliation_mismatch_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Vietcombank payment reconciliation mismatch detected"
+          description: "Finance Admin action required in /admin/reconciliations."
+
+      - alert: CareerOSTranslationJobsFailed
+        expr: increase(careeros_translation_jobs_failed_total[15m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Bilingual translation jobs failed or failed validation"
+          description: "Inspect translation_jobs table and AI Gateway logs."
+
+      - alert: CareerOSAIGatewayFailureSpike
+        expr: increase(careeros_ai_gateway_failures_total[10m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated AI Gateway provider failures"
+          description: "More than 5 AI provider failures/timeouts occurred in 10 minutes."

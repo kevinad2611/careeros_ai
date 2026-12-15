@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     supabase_jwt_secret: str = "change_me_jwt_secret_for_local_dev_only"
     jwt_algorithm: str = "HS256"
+    jwt_expected_audience: str = "authenticated"
+
+    # Enterprise Security Hardening (Group A — P10.4 / P10.5)
+    admin_mfa_required: bool = True
+    admin_mfa_max_age_seconds: int = 3600
+    rate_limit_billing_orders_per_hour: int = 10
+    rate_limit_admin_per_minute: int = 120
 
     # AI Gateway Providers
     openai_api_key: str = ""

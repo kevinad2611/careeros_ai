@@ -19,12 +19,16 @@ from app.modules.subscription.quota import enforce_ai_quota_for_user
 
 def _make_jwt(subject: str) -> str:
     settings = get_settings()
+    claims: dict[str, object] = {
+        "sub": subject,
+        "email": "billing@careeros.ai",
+        "aud": settings.jwt_expected_audience,
+        "exp": datetime.now(UTC) + timedelta(hours=1),
+    }
+    if settings.supabase_url:
+        claims["iss"] = f"{settings.supabase_url.rstrip('/')}/auth/v1"
     return jwt.encode(
-        {
-            "sub": subject,
-            "email": "billing@careeros.ai",
-            "exp": datetime.now(UTC) + timedelta(hours=1),
-        },
+        claims,
         settings.supabase_jwt_secret,
         algorithm=settings.jwt_algorithm,
     )

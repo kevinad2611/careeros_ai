@@ -8,6 +8,11 @@ celery_app = Celery(
     "careeros_worker",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
+    include=[
+        "app.modules.i18n.tasks",
+        "app.modules.portfolio.tasks",
+        "app.modules.subscription.tasks",
+    ],
 )
 
 celery_app.conf.update(
@@ -18,5 +23,12 @@ celery_app.conf.update(
     enable_utc=True,
     task_acks_late=True,
     task_reject_on_worker_lost=True,
-    broker_connection_retry_on_startup=True,
+    broker_connection_retry=False,
+    broker_connection_max_retries=0,
+    broker_connection_retry_on_startup=False,
+    broker_transport_options={
+        "socket_connect_timeout": 1,
+        "socket_timeout": 1,
+        "max_connections": 10,
+    },
 )

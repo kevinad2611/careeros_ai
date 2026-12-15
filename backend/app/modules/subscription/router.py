@@ -3,8 +3,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.exceptions import build_success_envelope
+from app.core.exceptions import AppException, build_success_envelope
 from app.core.security import AuthenticatedUser, get_current_user
 from app.modules.auth.service import AuthService
 from app.modules.subscription.schemas import (
@@ -46,21 +47,29 @@ async def create_checkout(
     return build_success_envelope(result.model_dump(mode="json"), request.state.request_id)
 
 
-@router.post("/dev/complete-payment")
-async def dev_complete_payment(
-    payload: DevCompletePaymentRequest,
-    request: Request,
-    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> dict[str, object]:
-    user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
-    result = await SubscriptionService.dev_complete_payment(
-        db,
-        user,
-        payload,
-        ip_address=request.client.host if request.client else None,
-    )
-    return build_success_envelope(result.model_dump(mode="json"), request.state.request_id)
+if get_settings().app_env == "development":
+
+    @router.post("/dev/complete-payment")
+    async def dev_complete_payment(
+        payload: DevCompletePaymentRequest,
+        request: Request,
+        current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+        db: Annotated[AsyncSession, Depends(get_db)],
+    ) -> dict[str, object]:
+        if get_settings().app_env != "development":
+            raise AppException(
+                code="DEV_ENDPOINT_DISABLED",
+                message="Development payment completion is disabled outside development.",
+                status_code=403,
+            )
+        user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
+        result = await SubscriptionService.dev_complete_payment(
+            db,
+            user,
+            payload,
+            ip_address=request.client.host if request.client else None,
+        )
+        return build_success_envelope(result.model_dump(mode="json"), request.state.request_id)
 
 
 @router.post("/webhook/vnpay")

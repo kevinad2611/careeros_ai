@@ -144,6 +144,101 @@ export const planVersionSchema = z.object({
   updated_at: z.string(),
 });
 
+export const aiOpsModelBreakdownSchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+  requests: z.number(),
+  tokens: z.number(),
+  cost_usd: z.number(),
+  avg_latency_ms: z.number(),
+  error_rate_pct: z.number(),
+  fallback_rate_pct: z.number(),
+});
+
+export const aiOpsFeatureBreakdownSchema = z.object({
+  feature: z.string(),
+  requests: z.number(),
+  tokens: z.number(),
+  cost_usd: z.number(),
+  cost_per_request_usd: z.number(),
+  avg_latency_ms: z.number(),
+  error_rate_pct: z.number(),
+});
+
+export const aiOpsCostAlertSchema = z.object({
+  level: z.enum(["ok", "warning", "escalation"]),
+  threshold_pct: z.number(),
+  current_ratio_pct: z.number(),
+  message_vi: z.string(),
+  message_en: z.string(),
+  auto_action_disabled: z.boolean(),
+});
+
+export const aiOpsSummarySchema = z.object({
+  billing_month: z.string(),
+  total_requests: z.number(),
+  succeeded_requests: z.number(),
+  failed_requests: z.number(),
+  active_ai_users: z.number(),
+  total_tokens: z.number(),
+  total_cost_usd: z.number(),
+  usd_to_vnd_rate: z.number(),
+  total_cost_vnd: z.number(),
+  confirmed_revenue_vnd: z.number(),
+  cost_to_revenue_pct: z.number(),
+  cost_per_request_usd: z.number(),
+  cost_per_user_usd: z.number(),
+  error_rate_pct: z.number(),
+  fallback_rate_pct: z.number(),
+  avg_latency_ms: z.number(),
+  p95_latency_ms: z.number(),
+  by_model: z.array(aiOpsModelBreakdownSchema),
+  by_feature: z.array(aiOpsFeatureBreakdownSchema),
+  cost_alerts: z.array(aiOpsCostAlertSchema),
+});
+
+export const revenuePlanBreakdownSchema = z.object({
+  plan_code: z.string(),
+  is_recurring_mrr: z.boolean(),
+  paid_orders: z.number(),
+  refunded_orders: z.number(),
+  cash_collected_vnd: z.number(),
+  refund_amount_vnd: z.number(),
+  recognized_revenue_vnd: z.number(),
+});
+
+export const revenueGatewayBreakdownSchema = z.object({
+  gateway_code: z.string(),
+  paid_orders: z.number(),
+  pending_orders: z.number(),
+  failed_or_expired_orders: z.number(),
+  refunded_orders: z.number(),
+  cash_collected_vnd: z.number(),
+  refund_amount_vnd: z.number(),
+});
+
+export const revenueAnalyticsSchema = z.object({
+  billing_month: z.string(),
+  display_timezone: z.string(),
+  cash_collected_vnd: z.number(),
+  recognized_revenue_vnd: z.number(),
+  mrr_vnd: z.number(),
+  refund_amount_vnd: z.number(),
+  pending_amount_vnd: z.number(),
+  paid_orders_count: z.number(),
+  pending_orders_count: z.number(),
+  failed_or_expired_orders_count: z.number(),
+  refunded_orders_count: z.number(),
+  payment_success_rate_pct: z.number(),
+  paid_conversion_pct: z.number(),
+  subscription_churn_pct: z.number(),
+  active_paid_users: z.number(),
+  active_recurring_users: z.number(),
+  total_active_users: z.number(),
+  by_plan: z.array(revenuePlanBreakdownSchema),
+  by_gateway: z.array(revenueGatewayBreakdownSchema),
+});
+
 export type AdminMePermissions = z.infer<typeof adminMePermissionsSchema>;
 export type PlanVersionItem = z.infer<typeof planVersionSchema>;
 export type AdminDashboardSummary = z.infer<typeof adminDashboardSummarySchema>;
@@ -153,3 +248,5 @@ export type AdminUserList = z.infer<typeof adminUserListSchema>;
 export type FeatureFlagItem = z.infer<typeof featureFlagSchema>;
 export type ConfigVersionItem = z.infer<typeof configVersionSchema>;
 export type AdminAuditList = z.infer<typeof adminAuditListSchema>;
+export type AIOpsSummary = z.infer<typeof aiOpsSummarySchema>;
+export type RevenueAnalytics = z.infer<typeof revenueAnalyticsSchema>;

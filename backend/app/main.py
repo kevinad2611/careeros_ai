@@ -8,7 +8,9 @@ from fastapi.staticfiles import StaticFiles
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.core.config import get_settings
+from app.core.database import async_session_factory
 from app.core.exceptions import build_success_envelope, register_exception_handlers
+from app.core.metrics import DEPENDENCY_UP
 from app.core.storage import LOCAL_STORAGE_DIR
 from app.modules.admin.router import router as admin_router
 from app.modules.analytics.router import router as analytics_router
@@ -108,6 +110,49 @@ def create_app() -> FastAPI:
                 "service": "careeros-api",
                 "version": settings.app_version,
                 "environment": settings.app_env,
+            },
+            request_id=request.state.request_id,
+        )
+
+    @app.get(f"{settings.api_v1_prefix}/health/dependencies", tags=["System"])
+    async def dependencies_health_check(request: Request, response: Response) -> dict[str, object]:
+        """Read-only deep health probe for PostgreSQL & Redis (updates Prometheus gauges)."""
+        from redis.asyncio import Redis
+        from sqlalchemy import text
+
+        db_ok = False
+        redis_ok = False
+
+        try:
+            async with async_session_factory() as db:
+                await db.execute(text("SELECT 1"))
+            db_ok = True
+        except Exception:
+            db_ok = False
+
+        try:
+            client = Redis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=2)
+            try:
+                redis_ok = bool(await client.ping())
+            finally:
+                await client.aclose()
+        except Exception:
+            redis_ok = False
+
+        DEPENDENCY_UP.labels(dependency="database").set(1 if db_ok else 0)
+        DEPENDENCY_UP.labels(dependency="redis").set(1 if redis_ok else 0)
+
+        overall = "ok" if (db_ok and redis_ok) else "degraded"
+        if not db_ok:
+            response.status_code = 503
+
+        return build_success_envelope(
+            data={
+                "status": overall,
+                "dependencies": {
+                    "database": "up" if db_ok else "down",
+                    "redis": "up" if redis_ok else "down",
+                },
             },
             request_id=request.state.request_id,
         )

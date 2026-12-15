@@ -192,3 +192,98 @@ class AdminAuditListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class AIOpsModelBreakdownItem(BaseModel):
+    provider: str
+    model: str
+    requests: int
+    tokens: int
+    cost_usd: float
+    avg_latency_ms: int
+    error_rate_pct: float
+    fallback_rate_pct: float
+
+
+class AIOpsFeatureBreakdownItem(BaseModel):
+    feature: str
+    requests: int
+    tokens: int
+    cost_usd: float
+    cost_per_request_usd: float
+    avg_latency_ms: int
+    error_rate_pct: float
+
+
+class AIOpsCostAlertItem(BaseModel):
+    level: str  # ok | warning | escalation
+    threshold_pct: int
+    current_ratio_pct: float
+    message_vi: str
+    message_en: str
+    auto_action_disabled: bool = True
+
+
+class AIOpsSummaryResponse(BaseModel):
+    billing_month: str
+    total_requests: int
+    succeeded_requests: int
+    failed_requests: int
+    active_ai_users: int
+    total_tokens: int
+    total_cost_usd: float
+    usd_to_vnd_rate: int
+    total_cost_vnd: int
+    confirmed_revenue_vnd: int
+    cost_to_revenue_pct: float
+    cost_per_request_usd: float
+    cost_per_user_usd: float
+    error_rate_pct: float
+    fallback_rate_pct: float
+    avg_latency_ms: int
+    p95_latency_ms: int
+    by_model: list[AIOpsModelBreakdownItem] = Field(default_factory=list)
+    by_feature: list[AIOpsFeatureBreakdownItem] = Field(default_factory=list)
+    cost_alerts: list[AIOpsCostAlertItem] = Field(default_factory=list)
+
+
+class RevenuePlanBreakdownItem(BaseModel):
+    plan_code: str
+    is_recurring_mrr: bool
+    paid_orders: int
+    refunded_orders: int
+    cash_collected_vnd: int
+    refund_amount_vnd: int
+    recognized_revenue_vnd: int
+
+
+class RevenueGatewayBreakdownItem(BaseModel):
+    gateway_code: str
+    paid_orders: int
+    pending_orders: int
+    failed_or_expired_orders: int
+    refunded_orders: int
+    cash_collected_vnd: int
+    refund_amount_vnd: int
+
+
+class RevenueAnalyticsResponse(BaseModel):
+    billing_month: str
+    display_timezone: str = "Asia/Ho_Chi_Minh"
+    cash_collected_vnd: int
+    recognized_revenue_vnd: int
+    mrr_vnd: int
+    refund_amount_vnd: int
+    pending_amount_vnd: int
+    paid_orders_count: int
+    pending_orders_count: int
+    failed_or_expired_orders_count: int
+    refunded_orders_count: int
+    payment_success_rate_pct: float
+    paid_conversion_pct: float
+    subscription_churn_pct: float
+    active_paid_users: int
+    active_recurring_users: int
+    total_active_users: int
+    by_plan: list[RevenuePlanBreakdownItem] = Field(default_factory=list)
+    by_gateway: list[RevenueGatewayBreakdownItem] = Field(default_factory=list)

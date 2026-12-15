@@ -8,9 +8,10 @@ import {
   Loader2,
   RotateCcw,
   ShieldCheck,
+  Upload,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,44 @@ export function AdminReconciliationsView() {
   const [receivedRef, setReceivedRef] = useState("");
   const [beneficiaryMatched, setBeneficiaryMatched] = useState(true);
   const [note, setNote] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [importSummary, setImportSummary] = useState<{
+    filename: string;
+    total_rows: number;
+    matched_count: number;
+    mismatch_count: number;
+    duplicate_count: number;
+    unmatched_count: number;
+  } | null>(null);
+
+  const importCsvMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await apiRequest<{
+        filename: string;
+        total_rows: number;
+        matched_count: number;
+        mismatch_count: number;
+        duplicate_count: number;
+        unmatched_count: number;
+      }>("/admin/payment-reconciliations/import-statement", {
+        method: "POST",
+        body: formData,
+      });
+      return res.data;
+    },
+    onSuccess: (summary) => {
+      setImportSummary(summary);
+      queryClient.invalidateQueries({ queryKey: ["admin", "reconciliations"] });
+      toast.success(
+        isVi
+          ? `Đã nhập sao kê ${summary.filename}: ${summary.matched_count} khớp (chờ bước 2), ${summary.mismatch_count} lệch, ${summary.duplicate_count} trùng.`
+          : `Imported ${summary.filename}: ${summary.matched_count} matched (pending Step 2), ${summary.mismatch_count} mismatch, ${summary.duplicate_count} duplicate.`,
+      );
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Import failed"),
+  });
 
   const listQuery = useQuery<ReconciliationItem[]>({
     queryKey: ["admin", "reconciliations", statusFilter],
@@ -197,13 +236,60 @@ export function AdminReconciliationsView() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
-          <Building2 className="h-6 w-6 text-primary" />
-          {r.title}
-        </h1>
-        <p className="mt-1 text-sm text-text-secondary">{r.subtitle}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
+            <Building2 className="h-6 w-6 text-primary" />
+            {r.title}
+          </h1>
+          <p className="mt-1 text-sm text-text-secondary">{r.subtitle}</p>
+        </div>
+        {canReconcile ? (
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  importCsvMutation.mutate(file);
+                  e.target.value = "";
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={importCsvMutation.isPending}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {importCsvMutation.isPending ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="mr-1.5 h-4 w-4" />
+              )}
+              {isVi ? "Nhập sao kê Vietcombank (CSV)" : "Import Vietcombank Statement (CSV)"}
+            </Button>
+          </div>
+        ) : null}
       </div>
+
+      {importSummary ? (
+        <div className="rounded-lg border border-primary/30 bg-primary-soft/40 px-4 py-3 text-xs text-foreground">
+          <p className="font-semibold">
+            {isVi ? "Kết quả đối chiếu sao kê:" : "Statement import summary:"}{" "}
+            <span className="font-mono">{importSummary.filename}</span> ({importSummary.total_rows}{" "}
+            {isVi ? "dòng" : "rows"})
+          </p>
+          <p className="mt-1 text-text-secondary">
+            {isVi
+              ? `Khớp (chờ người thứ 2 duyệt): ${importSummary.matched_count} · Lệch tiền/nội dung: ${importSummary.mismatch_count} · Trùng mã GD: ${importSummary.duplicate_count} · Không khớp đơn: ${importSummary.unmatched_count}`
+              : `Matched (awaiting 2nd approver): ${importSummary.matched_count} · Mismatch: ${importSummary.mismatch_count} · Duplicate: ${importSummary.duplicate_count} · Unmatched: ${importSummary.unmatched_count}`}
+          </p>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {statuses.map((st) => (

@@ -8,11 +8,13 @@ import {
   assignAdminRoleRequest,
   createAdminConfigRequest,
   createAdminPlanDraftRequest,
+  fetchAdminAiOpsSummary,
   fetchAdminAuditLogs,
   fetchAdminConfigs,
   fetchAdminDashboardSummary,
   fetchAdminPermissions,
   fetchAdminPlans,
+  fetchAdminRevenueSummary,
   fetchAdminRoleAssignments,
   fetchAdminRoles,
   fetchAdminUsers,
@@ -35,6 +37,22 @@ export function useAdminDashboardQuery(enabled: boolean) {
   return useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: fetchAdminDashboardSummary,
+    enabled,
+  });
+}
+
+export function useAdminAiOpsQuery(enabled: boolean, billingMonth?: string) {
+  return useQuery({
+    queryKey: ["admin-ai-ops", billingMonth ?? "current"],
+    queryFn: () => fetchAdminAiOpsSummary(billingMonth),
+    enabled,
+  });
+}
+
+export function useAdminRevenueQuery(enabled: boolean, billingMonth?: string) {
+  return useQuery({
+    queryKey: ["admin-revenue", billingMonth ?? "current"],
+    queryFn: () => fetchAdminRevenueSummary(billingMonth),
     enabled,
   });
 }

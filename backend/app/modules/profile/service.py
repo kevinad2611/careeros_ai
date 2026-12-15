@@ -466,6 +466,27 @@ class ProfileService:
         )
         await db.commit()
 
+        # Group D1: Non-blocking vi -> en source registration (never loses saved Vietnamese data)
+        if profile.bio or profile.title:
+            with contextlib.suppress(Exception):
+                from app.modules.i18n.schemas import SaveSourceContentRequest
+                from app.modules.i18n.service import BilingualContentService
+
+                for fname, fval in (("title", profile.title), ("bio", profile.bio)):
+                    if fval and fval.strip():
+                        await BilingualContentService.save_vietnamese_source(
+                            db,
+                            user=user,
+                            req=SaveSourceContentRequest(
+                                entity_type="user_profile",
+                                entity_id=profile.id,
+                                field_name=fname,
+                                value_vi=fval.strip(),
+                                is_sensitive=False,
+                                protected_terms=[user.full_name] if user.full_name else [],
+                            ),
+                        )
+
         return ProfileResponse(
             full_name=user.full_name,
             title=profile.title,

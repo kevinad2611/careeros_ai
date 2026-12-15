@@ -54,6 +54,10 @@ jobs:
           push: true
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL || 'https://api.careeros.ai/api/v1' }}
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL || 'https://careeros.ai' }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
           tags: |
             ghcr.io/${{ steps.repo.outputs.ghcr_repo }}/frontend:${{ github.sha }}
             ghcr.io/${{ steps.repo.outputs.ghcr_repo }}/frontend:latest
@@ -95,6 +99,7 @@ jobs:
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             docker compose -f infra/docker-compose.prod.yml pull backend frontend celery_worker
             docker compose -f infra/docker-compose.prod.yml run --rm backend alembic upgrade head
+            docker compose -f infra/docker-compose.prod.yml run --rm backend python -m app.modules.admin.bootstrap_admin
             docker compose -f infra/docker-compose.prod.yml up -d --no-deps backend celery_worker frontend
 
             sleep 5

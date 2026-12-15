@@ -5,18 +5,22 @@ import {
   adminDashboardSummarySchema,
   adminMePermissionsSchema,
   adminUserListSchema,
+  aiOpsSummarySchema,
   configVersionSchema,
   featureFlagSchema,
   planVersionSchema,
+  revenueAnalyticsSchema,
   roleAssignmentSchema,
   roleSummarySchema,
   type AdminAuditList,
   type AdminDashboardSummary,
   type AdminMePermissions,
   type AdminUserList,
+  type AIOpsSummary,
   type ConfigVersionItem,
   type FeatureFlagItem,
   type PlanVersionItem,
+  type RevenueAnalytics,
   type RoleAssignmentItem,
   type RoleSummary,
 } from "./schemas";
@@ -33,6 +37,24 @@ export async function fetchAdminDashboardSummary(): Promise<AdminDashboardSummar
   const res = await apiRequest("/admin/dashboard/summary", {
     method: "GET",
     schema: adminDashboardSummarySchema,
+  });
+  return res.data;
+}
+
+export async function fetchAdminAiOpsSummary(billingMonth?: string): Promise<AIOpsSummary> {
+  const qs = billingMonth ? `?billing_month=${encodeURIComponent(billingMonth)}` : "";
+  const res = await apiRequest(`/admin/ai-ops/summary${qs}`, {
+    method: "GET",
+    schema: aiOpsSummarySchema,
+  });
+  return res.data;
+}
+
+export async function fetchAdminRevenueSummary(billingMonth?: string): Promise<RevenueAnalytics> {
+  const qs = billingMonth ? `?billing_month=${encodeURIComponent(billingMonth)}` : "";
+  const res = await apiRequest(`/admin/revenue/summary${qs}`, {
+    method: "GET",
+    schema: revenueAnalyticsSchema,
   });
   return res.data;
 }

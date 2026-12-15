@@ -1,3 +1,4 @@
+import time
 import uuid
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
@@ -7,8 +8,10 @@ from fastapi import Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import AppException
+from app.core.rate_limit import RateLimiter
 from app.core.security import AuthenticatedUser, get_current_user
 from app.modules.admin.models import (
     AdminAuditEvent,
@@ -388,18 +391,37 @@ async def record_admin_audit(
     return event
 
 
+# High-privilege permissions requiring verified Supabase Step-Up MFA (AAL2)
+MFA_PROTECTED_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "plans:publish",
+        "payments:refund",
+        "rbac.roles:assign",
+    }
+)
+
+
 def require_permission(
     permission_code: str,
     *,
     scope_type: str = "platform",
+    require_mfa: bool | None = None,
 ) -> Callable[..., Coroutine[Any, Any, AdminContext]]:
-    """FastAPI dependency enforcing strict deny-by-default RBAC on every admin endpoint."""
+    """FastAPI dependency enforcing deny-by-default RBAC, admin rate limit & Step-Up MFA."""
+    limiter = RateLimiter()
 
     async def _dependency(
         request: Request,
         current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
         db: Annotated[AsyncSession, Depends(get_db)],
     ) -> AdminContext:
+        settings = get_settings()
+        await limiter.check_limit(
+            key=f"admin:{current_user.user_id}",
+            max_requests=settings.rate_limit_admin_per_minute,
+            window_seconds=60,
+        )
+
         user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
         ctx = await resolve_admin_context(db, user, scope_type=scope_type)
         if not ctx.has_permission(permission_code):
@@ -424,6 +446,43 @@ def require_permission(
                 message="You do not have permission to perform this administrative action.",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
+
+        enforce_mfa = (
+            require_mfa
+            if require_mfa is not None
+            else (settings.admin_mfa_required and permission_code in MFA_PROTECTED_PERMISSIONS)
+        )
+        if enforce_mfa:
+            now_ts = int(time.time())
+            mfa_fresh = (
+                current_user.mfa_verified_at is not None
+                and (now_ts - current_user.mfa_verified_at) <= settings.admin_mfa_max_age_seconds
+            )
+            if current_user.aal != "aal2" or not mfa_fresh:
+                await record_admin_audit(
+                    db,
+                    actor=user,
+                    actor_roles=ctx.roles,
+                    action="rbac.mfa_step_up_denied",
+                    resource_type="permission",
+                    resource_id=permission_code,
+                    scope_type=scope_type,
+                    reason=(
+                        f"Step-Up MFA (AAL2) required or expired (aal={current_user.aal}) "
+                        f"for {request.method} {request.url.path}"
+                    ),
+                    ip_address=request.client.host if request.client else None,
+                    user_agent=request.headers.get("user-agent"),
+                )
+                await db.commit()
+                raise AppException(
+                    code="MFA_STEP_UP_REQUIRED",
+                    message=(
+                        "Active Step-Up MFA (AAL2) verification is required for this "
+                        "high-privilege administrative action."
+                    ),
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
         return ctx
 
     return _dependency

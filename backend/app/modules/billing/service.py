@@ -1,3 +1,6 @@
+import csv
+import io
+import re
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -8,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AppException
+from app.core.metrics import PAYMENT_MISMATCH_TOTAL
 from app.modules.admin.models import FeatureFlag
 from app.modules.admin.rbac import AdminContext, record_admin_audit
 from app.modules.auth.models import User
@@ -21,6 +25,8 @@ from app.modules.billing.schemas import (
     ReconciliationItemResponse,
     ReconciliationVerifyRequest,
     RefundOrderRequest,
+    StatementImportRowResult,
+    StatementImportSummaryResponse,
 )
 from app.modules.catalog.models import PlanVersion
 from app.modules.catalog.service import PlanCatalogService
@@ -417,6 +423,7 @@ class BillingService:
         else:
             item.status = "mismatch"
             item.mismatch_reason = mismatch_reason
+            PAYMENT_MISMATCH_TOTAL.labels(gateway=item.gateway_code).inc()
 
         await record_admin_audit(
             db,
@@ -446,7 +453,16 @@ class BillingService:
         note: str | None = None,
     ) -> ReconciliationItemResponse:
         """Step 2 of 2-step Finance Verification: idempotently activate subscription."""
-        item = await db.scalar(select(ReconciliationItem).where(ReconciliationItem.id == item_id))
+        if "payments:reconcile" not in actor.permissions:
+            raise AppException(
+                code="ADMIN_FORBIDDEN",
+                message="Finance reconciliation permission ('payments:reconcile') is required.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        item = await db.scalar(
+            select(ReconciliationItem).where(ReconciliationItem.id == item_id).with_for_update()
+        )
         if item is None:
             raise AppException(
                 code="RECONCILIATION_NOT_FOUND",
@@ -476,6 +492,29 @@ class BillingService:
                     "Bank transfer must pass amount, reference & beneficiary matching first."
                 ),
                 status_code=status.HTTP_409_CONFLICT,
+            )
+
+        # SEC-02 / P10-GAP-06: Strict Maker-Checker (4-eyes) — verifier cannot self-approve
+        if item.submitted_by is not None and item.submitted_by == actor.user.id:
+            await record_admin_audit(
+                db,
+                actor=actor.user,
+                actor_roles=sorted(actor.roles),
+                action="billing.reconciliation.self_approval_blocked",
+                resource_type="reconciliation_item",
+                resource_id=str(item.id),
+                before={"status": item.status, "order_status": order.status},
+                after={"blocked": True},
+                reason="Maker-checker violation: verifier attempted self-approval",
+            )
+            await db.commit()
+            raise AppException(
+                code="SELF_APPROVAL_FORBIDDEN",
+                message=(
+                    "Maker-checker policy: the finance operator who verified the bank "
+                    "statement cannot approve and activate the same order."
+                ),
+                status_code=status.HTTP_403_FORBIDDEN,
             )
 
         plan_version = await db.scalar(
@@ -717,3 +756,248 @@ class BillingService:
         )
         await db.commit()
         return BillingService._map_order(order, attempt)
+
+    @staticmethod
+    async def import_bank_statement_csv(
+        db: AsyncSession,
+        *,
+        actor: AdminContext,
+        filename: str,
+        raw_bytes: bytes,
+    ) -> StatementImportSummaryResponse:
+        """Import approved Vietcombank CSV statement for Step-1 automated matching (C2).
+
+        Never auto-activates subscriptions — matched rows require Step-2 Maker-Checker approval.
+        """
+        if not raw_bytes or len(raw_bytes) > 5 * 1024 * 1024:
+            raise AppException(
+                code="INVALID_STATEMENT_FILE",
+                message="Statement CSV must be non-empty and <= 5MB.",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        try:
+            decoded = raw_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise AppException(
+                code="INVALID_STATEMENT_ENCODING",
+                message="Statement CSV must be UTF-8 encoded.",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            ) from exc
+
+        reader = csv.DictReader(io.StringIO(decoded))
+        if not reader.fieldnames:
+            raise AppException(
+                code="INVALID_STATEMENT_HEADERS",
+                message="Statement CSV is missing a header row.",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        ref_pattern = re.compile(r"\bCOS[A-Z0-9]{6,16}\b", re.IGNORECASE)
+        adapter = get_gateway_adapter("vietcombank")
+        assert adapter is not None
+
+        now = datetime.now(UTC)
+        results: list[StatementImportRowResult] = []
+        matched_count = 0
+        mismatch_count = 0
+        duplicate_count = 0
+        unmatched_count = 0
+        invalid_count = 0
+        seen_batch_txns: set[str] = set()
+
+        for idx, raw_row in enumerate(reader, start=2):
+            norm_row = {
+                (k or "").strip().lower(): (v or "").strip() for k, v in raw_row.items() if k
+            }
+            bank_txn_id = (
+                norm_row.get("bank_txn_id")
+                or norm_row.get("ma_giao_dich")
+                or norm_row.get("transaction_id")
+                or norm_row.get("so_ct")
+                or ""
+            ).strip()
+            raw_amount = (
+                norm_row.get("amount_vnd")
+                or norm_row.get("so_tien")
+                or norm_row.get("credit")
+                or norm_row.get("amount")
+                or ""
+            ).strip()
+            description = (
+                norm_row.get("description")
+                or norm_row.get("noi_dung")
+                or norm_row.get("reference")
+                or ""
+            ).strip()
+            beneficiary_raw = (norm_row.get("beneficiary_matched") or "true").strip().lower()
+            beneficiary_ok = beneficiary_raw not in {"false", "0", "no"}
+
+            digits_only = re.sub(r"[^0-9]", "", raw_amount)
+            amount_vnd = int(digits_only) if digits_only else 0
+
+            if not bank_txn_id or amount_vnd <= 0 or not description:
+                invalid_count += 1
+                results.append(
+                    StatementImportRowResult(
+                        row_number=idx,
+                        bank_txn_id=bank_txn_id,
+                        amount_vnd=amount_vnd,
+                        description=description,
+                        outcome="invalid_skipped",
+                        reason="Missing bank_txn_id, positive amount_vnd, or description",
+                    )
+                )
+                continue
+
+            # Duplicate transaction check (within batch or already stored in DB)
+            if bank_txn_id in seen_batch_txns:
+                duplicate_count += 1
+                results.append(
+                    StatementImportRowResult(
+                        row_number=idx,
+                        bank_txn_id=bank_txn_id,
+                        amount_vnd=amount_vnd,
+                        description=description,
+                        outcome="duplicate_skipped",
+                        reason="Duplicate bank_txn_id within statement file",
+                    )
+                )
+                continue
+            seen_batch_txns.add(bank_txn_id)
+
+            existing_txn = await db.scalar(
+                select(ReconciliationItem).where(ReconciliationItem.bank_txn_id == bank_txn_id)
+            )
+            if existing_txn is not None:
+                duplicate_count += 1
+                results.append(
+                    StatementImportRowResult(
+                        row_number=idx,
+                        bank_txn_id=bank_txn_id,
+                        amount_vnd=amount_vnd,
+                        description=description,
+                        outcome="duplicate_skipped",
+                        reason="bank_txn_id already recorded in reconciliation_items",
+                    )
+                )
+                continue
+
+            ref_match = ref_pattern.search(description.upper())
+            if not ref_match:
+                unmatched_count += 1
+                results.append(
+                    StatementImportRowResult(
+                        row_number=idx,
+                        bank_txn_id=bank_txn_id,
+                        amount_vnd=amount_vnd,
+                        description=description,
+                        outcome="unmatched",
+                        reason="No COS payment reference found in transfer description",
+                    )
+                )
+                continue
+
+            extracted_ref = ref_match.group(0).upper()
+            item = await db.scalar(
+                select(ReconciliationItem).where(
+                    ReconciliationItem.expected_reference == extracted_ref,
+                    ReconciliationItem.status.in_(("pending", "mismatch")),
+                )
+            )
+            if item is None:
+                unmatched_count += 1
+                results.append(
+                    StatementImportRowResult(
+                        row_number=idx,
+                        bank_txn_id=bank_txn_id,
+                        amount_vnd=amount_vnd,
+                        description=description,
+                        outcome="unmatched",
+                        reason=f"No open reconciliation item for reference '{extracted_ref}'",
+                    )
+                )
+                continue
+
+            order = await db.scalar(select(Order).where(Order.id == item.order_id))
+            order_code = order.order_code if order else None
+
+            # Late payment after order expiry -> route to mismatch queue for manual review
+            is_expired = order is not None and (
+                order.status == "expired"
+                or (order.expires_at is not None and order.expires_at < now)
+            )
+
+            ok, mismatch_reason = adapter.reconcile(
+                expected_amount_vnd=int(item.expected_amount_vnd),
+                received_amount_vnd=amount_vnd,
+                expected_reference=item.expected_reference,
+                received_reference=description,
+                beneficiary_matched=beneficiary_ok,
+            )
+            if is_expired:
+                ok = False
+                late_msg = (
+                    "Late payment received after order expiry — requires manual finance review"
+                )
+                mismatch_reason = f"{mismatch_reason}; {late_msg}" if mismatch_reason else late_msg
+
+            item.bank_txn_id = bank_txn_id
+            item.received_amount_vnd = amount_vnd
+            item.received_reference = description[:128]
+            item.beneficiary_matched = beneficiary_ok
+            item.submitted_by = actor.user.id
+            item.updated_at = now
+
+            if ok:
+                item.status = "matched"
+                item.mismatch_reason = None
+                matched_count += 1
+                outcome: str = "matched"
+            else:
+                item.status = "mismatch"
+                item.mismatch_reason = mismatch_reason
+                PAYMENT_MISMATCH_TOTAL.labels(gateway=item.gateway_code).inc()
+                mismatch_count += 1
+                outcome = "mismatch"
+
+            results.append(
+                StatementImportRowResult(
+                    row_number=idx,
+                    bank_txn_id=bank_txn_id,
+                    amount_vnd=amount_vnd,
+                    description=description,
+                    outcome=outcome,  # type: ignore[arg-type]
+                    order_code=order_code,
+                    reason=mismatch_reason,
+                )
+            )
+
+        await record_admin_audit(
+            db,
+            actor=actor.user,
+            actor_roles=sorted(actor.roles),
+            action="billing.reconciliation.statement_imported",
+            resource_type="reconciliation_batch",
+            resource_id=filename[:128],
+            after={
+                "filename": filename,
+                "total_rows": len(results),
+                "matched_count": matched_count,
+                "mismatch_count": mismatch_count,
+                "duplicate_count": duplicate_count,
+                "unmatched_count": unmatched_count,
+                "invalid_count": invalid_count,
+            },
+        )
+        await db.commit()
+        return StatementImportSummaryResponse(
+            filename=filename,
+            total_rows=len(results),
+            matched_count=matched_count,
+            mismatch_count=mismatch_count,
+            duplicate_count=duplicate_count,
+            unmatched_count=unmatched_count,
+            invalid_count=invalid_count,
+            rows=results,
+        )
