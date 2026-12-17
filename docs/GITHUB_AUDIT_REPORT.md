@@ -3,7 +3,7 @@
 **Dự án:** CareerOS AI  
 **Repository:** `https://github.com/kevinad2611/careeros_ai.git`  
 **Ngày rà soát:** 2026-12-17  
-**Commit HEAD hiện tại:** `52e3af0` (`main` ↔ `origin/main` đồng bộ 100%, tag `v2.0.0-rc2`)  
+**Commit HEAD hiện tại:** `c492939` (`main` ↔ `origin/main` đồng bộ 100%, tag `v2.0.0-rc2`)  
 **Phạm vi:** Trạng thái Git, nhánh & lịch sử commit, vệ sinh bảo mật (Secrets Hygiene), quy trình CI/CD (`.github/workflows/*`), bản đồ mã nguồn Graphify, và kết quả khắc phục sau kiểm toán.
 
 ---
@@ -14,25 +14,25 @@
 |---|---|
 | **Remote `origin`** | `https://github.com/kevinad2611/careeros_ai.git` |
 | **Nhánh hiện tại** | `main` (duy nhất 1 nhánh, khớp hoàn toàn với `origin/main`) |
-| **Commit HEAD** | `52e3af0` — `ci(github): gate deploy.yml on v* tags, fix npm cache lockfile, ignore local screenshots & add audit report` |
-| **Tổng số commits** | **18 commits** |
-| **Tổng số file đang theo dõi** | **673 files** |
+| **Commit HEAD** | `c492939` — `feat(backup): add Control Panel DB Backup & Step-by-Step Restore (AES-256-GCM, 23:55 schedule, 2-month retention)` |
+| **Tổng số commits** | **19 commits** |
+| **Tổng số file đang theo dõi** | **679 files** |
 | **Release Tags** | **1 tag:** `v2.0.0-rc2` (`origin/v2.0.0-rc2`) |
 | **Working Tree** | **Sạch 100%** (`0` file modified / untracked; `Screenshot *.png` đã được thêm vào `.gitignore`) |
 | **Bản đồ mã nguồn (Graphify)** | **6,796 nodes · 18,835 edges · 286 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.html`, `graph.json`) |
 | **Truy vấn GitHub REST API / `gh` CLI** | Máy local chưa cài `gh` CLI; gọi API không xác thực trả về `403 Forbidden` (do giới hạn rate-limit/quyền riêng tư) → **chưa truy xuất trực tiếp lịch sử chạy Actions trên web GitHub**, toàn bộ phân tích CI/CD dưới đây dựa trên mã nguồn workflow thực tế. |
 
 ### 10 Commit gần nhất trên `main`
-1. `52e3af0` *(tag: `v2.0.0-rc2`)* — `ci(github): gate deploy.yml on v* tags, fix npm cache lockfile, ignore local screenshots & add audit report`
-2. `ecd871a` — `docs(wave4): update enterprise acceptance report with live payOS verification & graphify map`
-3. `2338d43` — `feat(v2.0): cross-industry career domain, dynamic payment gateways (payOS/SePay) & control panel`
-4. `cdbec33` — `feat(phase10): complete Enterprise Phase 10 security, payment, bilingual, FinOps, revenue analytics & release gate`
-5. `6eec20a` — `fix(ci): fallback to static taxonomy when DB unavailable & mock get_db in unit test`
-6. `57c086a` — `feat(taxonomy): add P9.10 Master Data CRUD (/admin/taxonomy), 1-click app search & sync 6 v1.2-CP docs`
-7. `699c66b` — `feat(control-panel): deliver CareerOS AI v1.2 (RBAC, Plan Catalog, Vietcombank P0, Bilingual Engine)`
-8. `4515fd8` — `feat(resume): add 4-step workflow, persist JD match history, sync rewrites to profile, and sync docs (P8.12-P8.13)`
-9. `3087295` — `feat(profile): implement 5-step guided wizard with strict locking and fix linkedin sync (P8.10-P8.11)`
-10. `cbdb5fa` — `fix(qa): resolve referral 500, analytics masking, 14-route mobile/VI-EN/WCAG polish, and install QA skills (P8.8-P8.9)`
+1. `c492939` — `feat(backup): add Control Panel DB Backup & Step-by-Step Restore (AES-256-GCM, 23:55 schedule, 2-month retention)`
+2. `52e3af0` *(tag: `v2.0.0-rc2`)* — `ci(github): gate deploy.yml on v* tags, fix npm cache lockfile, ignore local screenshots & add audit report`
+3. `ecd871a` — `docs(wave4): update enterprise acceptance report with live payOS verification & graphify map`
+4. `2338d43` — `feat(v2.0): cross-industry career domain, dynamic payment gateways (payOS/SePay) & control panel`
+5. `cdbec33` — `feat(phase10): complete Enterprise Phase 10 security, payment, bilingual, FinOps, revenue analytics & release gate`
+6. `6eec20a` — `fix(ci): fallback to static taxonomy when DB unavailable & mock get_db in unit test`
+7. `57c086a` — `feat(taxonomy): add P9.10 Master Data CRUD (/admin/taxonomy), 1-click app search & sync 6 v1.2-CP docs`
+8. `699c66b` — `feat(control-panel): deliver CareerOS AI v1.2 (RBAC, Plan Catalog, Vietcombank P0, Bilingual Engine)`
+9. `4515fd8` — `feat(resume): add 4-step workflow, persist JD match history, sync rewrites to profile, and sync docs (P8.12-P8.13)`
+10. `3087295` — `feat(profile): implement 5-step guided wizard with strict locking and fix linkedin sync (P8.10-P8.11)`
 
 ---
 
