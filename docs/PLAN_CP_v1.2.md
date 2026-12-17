@@ -393,3 +393,20 @@ Mỗi task: đọc baseline → liệt kê file sẽ sửa → xác định migr
   - Bổ sung `backend/tests/unit/test_phase6_security_regression.py` (chống IDOR trên đơn hàng, kiểm định che dữ liệu nhạy cảm `account_number`/`secret`/`api_key` trong `admin_audit_events`, kiểm định OpenAPI schema toàn hệ thống tương thích ngược `/api/v1` + v1.2).
   - Chạy nghiệm thu toàn diện: `alembic current -> 017_bilingual_content_engine (head)` (**49 bảng**), `alembic check` sạch, `ruff check .` (**0 lỗi**), `pytest -q` (**110/110 passed**), `npx tsc --noEmit` (**0 lỗi**), `npm run lint` (**0 lỗi**), `npm run build` (**27/27 routes**).
   - Xuất bản hồ sơ nghiệm thu Controlled Release tại `docs/RELEASE_READINESS_v1.2.md` kèm Pre-Go-Live Gate và Rollback Playbook (không tự deploy Production).
+
+
+---
+
+## Cập nhật Tiến độ Enterprise Phase 10 (`P10.1` – `P10.10` — 2026-12-15, Commit `cdbec33`)
+
+- [x] **P10.1 — Baseline Reconciliation & Read-Only Audit:** Hoàn tất 11 báo cáo kiểm toán & hợp nhất tại `docs/phase10/P10.1_FULL_AUDIT_REPORT.md` (PO đã phê duyệt).
+- [x] **Group A — Security Hardening (`A1`–`A5`):** Maker-Checker `FOR UPDATE`, Step-Up MFA `aal2`, Production JWT `iss`/`aud` & `preflight_prod.py`, Dynamic Rate Limiting, Dev Payment Endpoint Guard (`11/11` security tests PASS).
+- [x] **Group B — Production Readiness (`B1`, `B2`, `B4` DONE; `B3` Script Ready / Pending Staging):** Alembic head `018_taxonomy_master_data` sạch, Prometheus metrics & 6 alert rules, `GET /api/v1/health/dependencies`, kịch bản DR cách ly `infra/scripts/rehearse_dr_isolated.sh`.
+- [x] **Group C — Vietcombank Payment Acceptance (`C1`–`C3` DONE; `C4` Pending Finance Real-Money):** Nhập sao kê CSV + UI, 8/8 kịch bản thanh toán kiểm soát PASS.
+- [x] **Group D — Bilingual Acceptance (`D1`–`D4` DONE Local):** Hook Profile VI → `BilingualContentService`, API retry job, `BilingualConsentCard` + audit log, Playwright E2E local **3/3 PASS (2.9s)**.
+- [x] **Group E — AI FinOps (`E1`–`E3` DONE):** Hợp nhất `quota_ledger.py` vào `require_ai_quota`, Dashboard `/admin/ai-ops`, cảnh báo `20%` / `25%` doanh thu (`auto_action_disabled=True`).
+- [x] **Group F — Revenue Analytics (DONE):** Dashboard `/admin/revenue` (Cash Collected, Recognized Revenue, MRR loại trừ gói 14 ngày, Refunds, Conversion, Churn) & Finance CSV Export múi giờ `Asia/Ho_Chi_Minh`.
+- [x] **Group G — Organization Foundation Design (DONE — Design Only):** `docs/phase10/P10_ORG_FOUNDATION.md` (8 thực thể, ERD, Tenant Isolation, Candidate Data Sovereignty).
+- [x] **P10.10 — Final Architecture Review & Release Gate (DONE):** Xuất `P10_FINAL_ARCHITECTURE_REVIEW.md`, `P10_RELEASE_READINESS_REPORT.md`, `P10_GO_NO_GO.md`.
+- **Bằng chứng kiểm thử tổng hợp tại commit `cdbec33`:** Backend **139/139 pytest PASS**, `ruff check` 0 lỗi; Frontend `tsc`/`lint` 0 lỗi, `npm run build` **31/31 trang**; Playwright local E2E **3/3 PASS**.
+- **Trạng thái Release Gate:** **GO FOR STAGING (`v1.2.0-rc1`)** · **CONDITIONAL NO-GO FOR PRODUCTION** cho đến khi hoàn tất diễn tập DR (`B3`) trên Staging/VPS và nghiệm thu tiền thật Vietcombank + ký duyệt Finance (`C4`).

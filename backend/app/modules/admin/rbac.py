@@ -159,10 +159,24 @@ SYSTEM_ROLES: list[tuple[str, str, str, str, list[str]]] = [
 # Default feature flags per CR-CP-001 & CR-CP-002 (non-P0 payment gateways OFF by default)
 DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, str, bool]] = [
     (
+        "payment.gateway.payos",
+        "Thanh toán VietQR Tự động qua payOS (Primary)",
+        "payOS Automated VietQR Gateway (Primary)",
+        "Cổng thanh toán chính: tạo link VietQR & xác nhận tự động qua Webhook HMAC-SHA256.",
+        True,
+    ),
+    (
+        "payment.gateway.sepay",
+        "Thanh toán VietQR Tự động qua SePay",
+        "SePay Automated VietQR Gateway",
+        "Cổng VietQR tự động dự phòng (0đ phí duy trì gói Basic), xác thực Apikey Webhook.",
+        False,
+    ),
+    (
         "payment.gateway.vietcombank",
-        "Thanh toán Chuyển khoản Vietcombank (P0)",
-        "Vietcombank Bank Transfer (P0)",
-        "Ưu tiên P0 theo CR-CP-002; đối soát 2 bước, không tự duyệt từ ảnh biên lai.",
+        "Thanh toán Chuyển khoản Vietcombank (Thủ công)",
+        "Vietcombank Bank Transfer (Manual Fallback)",
+        "Phương thức dự phòng đối soát sao kê 2 bước, không tự duyệt từ ảnh biên lai.",
         True,
     ),
     (

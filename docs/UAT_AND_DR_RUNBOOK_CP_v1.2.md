@@ -184,3 +184,31 @@ Product Owner: phê duyệt giá/quyền lợi; Architect: bảo mật/schema; Q
   alembic downgrade 017_bilingual_content_engine
   ```
   *(Xóa sạch 2 bảng additive `taxonomy_aliases` & `taxonomy_nodes`; `GET /api/v1/users/career-taxonomy` tự động fallback về cây chuẩn 4/14/59 tĩnh, không ảnh hưởng dữ liệu `user_profiles`.)*
+
+
+---
+
+## Cập nhật UAT, DR & Release Gate sau Enterprise Phase 10 (2026-12-15 — Commit `cdbec33`)
+
+### 1. Bộ Kiểm thử Nghiệm thu tự động (139/139 Backend + 3/3 Playwright Local E2E)
+- **Group A (`test_phase10_group_a_security.py` — 11 tests):** Maker-Checker chặn tự duyệt (`403 SELF_APPROVAL_FORBIDDEN`), Step-Up MFA `aal2` cho `plans:publish`/`payments:refund`/`rbac.roles:assign`, kiểm tra JWT `iss`/`aud`, Rate Limit Admin & Billing, chặn dev payment endpoint trên Production.
+- **Group B (`test_phase10_group_b_readiness.py` — 2 tests):** Kiểm chứng `GET /api/v1/health/dependencies` và Prometheus metrics.
+- **Group C (`test_phase10_group_c_vietcombank.py` — 8 kịch bản):** Thanh toán đúng, sai số tiền, sai mã tham chiếu, thiếu thông tin, trùng `bank_txn_id`, thanh toán chậm sau hạn, đơn hết hạn, hoàn tiền.
+- **Group D (`test_phase10_group_d_bilingual.py` + `frontend/e2e/bilingual.spec.ts`):** Lưu VI không mất dữ liệu khi lỗi dịch, audit `i18n.consent.updated`, chặn retry sensitive chưa consent (`403`), Playwright E2E xác minh 0 lỗi console & 0 lọt chữ Việt khi chuyển sang EN.
+- **Group E (`test_phase10_group_e_ai_finops.py`):** Idempotent quota reservation không trừ trùng, tự hoàn lượt khi lỗi, KPI `/admin/ai-ops/summary` và ngưỡng cảnh báo 20% / 25% (`auto_action_disabled=True`).
+- **Group F (`test_phase10_group_f_revenue.py`):** Xác minh loại trừ `pending`/`refunded` khỏi thực thu, loại trừ gói 14 ngày `job_hunt_pass` khỏi MRR, và xuất Finance CSV đúng múi giờ `Asia/Ho_Chi_Minh` (`+07:00`) + UTC.
+
+### 2. Quy trình Pre-flight & Diễn tập Backup/Restore DR (B3)
+- **Kiểm tra trước triển khai Production:**
+  ```bash
+  python infra/scripts/preflight_prod.py
+  ```
+- **Diễn tập Backup & Restore trên Staging/VPS Linux (bắt buộc trước Go-Live Production):**
+  ```bash
+  bash infra/scripts/rehearse_dr_isolated.sh
+  ```
+  - Mục tiêu nghiệm thu: `RPO ≤ 24 giờ`, `RTO ≤ 4 giờ`, kiểm tra toàn vẹn số bảng & `alembic_version = 018_taxonomy_master_data` trên DB khôi phục cách ly.
+
+### 3. Trạng thái Release Gate hiện hành (`docs/phase10/P10_GO_NO_GO.md`)
+- **Staging (`v1.2.0-rc1`):** **GO** (đủ bằng chứng kiểm thử kỹ thuật).
+- **Production:** **CONDITIONAL NO-GO** cho tới khi hoàn tất 2 hạng mục vận hành: **(1) Log diễn tập DR (`B3`) trên Staging/VPS** và **(2) Giao dịch thử nghiệm Vietcombank thật + phê duyệt Finance (`C4`)**.

@@ -17,6 +17,7 @@ from app.modules.analytics.router import router as analytics_router
 from app.modules.auth.router import router as auth_router
 from app.modules.billing.router import router as billing_router
 from app.modules.career.router import router as career_router
+from app.modules.career_domain.router import router as career_domain_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.i18n.router import router as i18n_router
 from app.modules.interview.router import router as interview_router
@@ -93,6 +94,7 @@ def create_app() -> FastAPI:
     app.include_router(billing_router, prefix=settings.api_v1_prefix)
     app.include_router(i18n_router, prefix=settings.api_v1_prefix)
     app.include_router(taxonomy_router, prefix=settings.api_v1_prefix)
+    app.include_router(career_domain_router, prefix=settings.api_v1_prefix)
 
     if settings.app_env == "development":
         LOCAL_STORAGE_DIR.mkdir(parents=True, exist_ok=True)

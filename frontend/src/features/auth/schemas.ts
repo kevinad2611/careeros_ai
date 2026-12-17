@@ -24,14 +24,42 @@ const strongPasswordSchema = z
   .refine((v) => /[a-z]/.test(v), "Mật khẩu cần ít nhất 1 chữ cái thường.")
   .refine((v) => /\d/.test(v), "Mật khẩu cần ít nhất 1 chữ số.");
 
+export const CAREER_GOAL_INTENTS = [
+  {
+    value: "find_job",
+    label_vi: "Tôi muốn tìm việc",
+    label_en: "I want to find a job",
+  },
+  {
+    value: "grow_current",
+    label_vi: "Tôi muốn phát triển trong nghề hiện tại",
+    label_en: "I want to grow in my current profession",
+  },
+  {
+    value: "switch_career",
+    label_vi: "Tôi muốn chuyển nghề",
+    label_en: "I want to switch careers",
+  },
+  {
+    value: "exploring",
+    label_vi: "Tôi chưa biết nên bắt đầu từ đâu",
+    label_en: "I am not sure where to start",
+  },
+] as const;
+
+export const careerGoalIntentSchema = z.enum([
+  "find_job",
+  "grow_current",
+  "switch_career",
+  "exploring",
+]);
+
 export const registerFormSchema = z.object({
   full_name: z.string().trim().min(2, "Họ tên phải có ít nhất 2 ký tự.").max(150),
   email: z.string().trim().email("Địa chỉ email không hợp lệ."),
   user_class: userClassSchema.optional(),
-  industry_group_code: z
-    .string()
-    .trim()
-    .min(1, "Vui lòng chọn Nhóm ngành nghề (Cấp 1)."),
+  career_goal_intent: careerGoalIntentSchema.optional(),
+  industry_group_code: z.string().trim().nullable().optional(),
   industry_sector_code: z.string().trim().nullable().optional(),
   specialization_code: z.string().trim().nullable().optional(),
   referral_code: z.string().trim().max(32).optional(),

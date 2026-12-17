@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-GatewayCode = Literal["vietcombank", "vnpay", "momo", "zalopay", "viettel_money"]
+GatewayCode = Literal["payos", "sepay", "vietcombank", "vnpay", "momo", "zalopay", "viettel_money"]
 
 
 class GatewayOptionResponse(BaseModel):
@@ -13,14 +13,30 @@ class GatewayOptionResponse(BaseModel):
     display_name_en: str
     enabled: bool
     is_primary: bool
+    is_automated: bool = False
+    priority_rank: int = 99
     bank_config_ready: bool
+    cost_tier_vi: str = ""
+    cost_tier_en: str = ""
+    settlement_speed_vi: str = ""
+    settlement_speed_en: str = ""
+    webhook_path: str | None = None
+    required_env_keys: list[str] = Field(default_factory=list)
+    missing_env_keys: list[str] = Field(default_factory=list)
+    environment: str = "development"
     description_vi: str
     description_en: str
 
 
+class AdminUpdateGatewayRequest(BaseModel):
+    enabled: bool
+    set_as_primary: bool = False
+    reason: str = Field(min_length=5, max_length=500)
+
+
 class CreateOrderRequest(BaseModel):
     plan_code: str = Field(min_length=2, max_length=48)
-    gateway_code: GatewayCode = "vietcombank"
+    gateway_code: GatewayCode = "payos"
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=128)
 
 
@@ -33,6 +49,8 @@ class BankTransferInstruction(BaseModel):
     amount_vnd: int
     payment_reference: str
     qr_image_url: str | None = None
+    checkout_url: str | None = None
+    payos_order_code: int | None = None
     bank_config_ready: bool
     config_warning_vi: str | None = None
     config_warning_en: str | None = None

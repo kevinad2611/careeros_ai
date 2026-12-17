@@ -320,3 +320,25 @@ PO phê duyệt gói và chính sách hoàn tiền; Finance phê duyệt đối 
 ## Bổ sung `P9.10` (2026-12-14): Quản trị Master Data Ngành nghề 3 Cấp & Tìm nhanh 1 Chạm
 - **Control Panel (`/admin/taxonomy` — `master_data:read` / `master_data:write`):** Cho phép Quản trị Sản phẩm / Super Admin thực hiện đầy đủ CRUD an toàn trên cây ngành nghề 3 cấp (`4 / 14 / 59` gốc + mở rộng mới): tạo mới L1/L2/L3, sửa song ngữ VI/EN & mô tả, quản lý alias tìm kiếm/mã cũ, xem tác động số lượng hồ sơ (`profile_usage_count`), bật/tắt hiển thị (`is_active`), xóa mềm có bảo vệ toàn vẹn dữ liệu lịch sử (`409 TAXONOMY_IN_USE`).
 - **Ứng dụng người dùng (`/register`, `/verify-email`, `/profile`, `/career`, `/dashboard`, `/resume`, `/portfolio`):** Bộ chọn `CareerTaxonomySelector` đọc trực tiếp từ Master Data API (`GET /api/v1/users/career-taxonomy`) kèm **ô tìm nhanh chuyên ngành 1 chạm (VI / EN / Alias)** tự điền đủ 3 cấp độ và bảo toàn mã lưu trữ cũ.
+
+
+---
+
+## Cập nhật Enterprise Phase 10 (2026-12-15 — Commit `cdbec33`)
+
+- **Bảo mật vận hành thương mại (Group A):**
+  - Bắt buộc **Maker-Checker (4-eyes)** cho phê duyệt đối soát Vietcombank (`submitted_by != approver_id`, trả `403 SELF_APPROVAL_FORBIDDEN`).
+  - Bắt buộc **Step-Up MFA (`aal2`)** từ JWT Supabase cho 3 tác vụ tối mật: `plans:publish`, `payments:refund`, `rbac.roles:assign`.
+  - Vô hiệu hóa hoàn toàn endpoint thanh toán dev (`/api/v1/subscription/dev/complete-payment`) khi `APP_ENV=production`.
+- **Thanh toán Vietcombank P0 & Nhập sao kê (Group C):**
+  - Bổ sung luồng nhập sao kê CSV (≤ 5MB) tự động khớp mã tham chiếu `COS...`, kiểm tra số tiền, chặn trùng `bank_txn_id`, và đẩy giao dịch sai lệch/quá hạn vào hàng đợi `mismatch` (không tự động kích hoạt gói).
+  - Các cổng thứ cấp (`vnpay`, `momo`, `zalopay`, `viettel_money`) tiếp tục giữ mặc định tắt.
+- **Song ngữ VI/EN & Quyền đồng ý dữ liệu (Group D):**
+  - Tích hợp tự động lưu nguồn tiếng Việt sang `BilingualContentService` từ luồng cập nhật Hồ sơ cá nhân (non-blocking, không bao giờ làm mất dữ liệu gốc).
+  - Bổ sung cơ chế bật/tắt `bilingual_auto_translate_consent` kèm audit log `i18n.consent.updated` và API retry bản dịch (`POST /api/v1/i18n/jobs/{job_id}/retry`).
+- **AI FinOps & Revenue Analytics (Groups E & F):**
+  - Hợp nhất cơ chế kiểm soát quota (`quota_ledger.py` + `require_ai_quota`), chống trừ trùng khi retry và tự hoàn lượt khi lỗi.
+  - Bổ sung cảnh báo chi phí AI theo doanh thu tháng (`20%` warning / `25%` escalation) với cam kết **không tự đổi giá gói (`0 / 49k / 99k / 299k`) hay cắt quyền lợi người dùng**.
+  - Bổ sung báo cáo Doanh thu tách bạch: `Cash Collected`, `Recognized Revenue`, `MRR` (loại trừ gói 14 ngày `job_hunt_pass`, đơn `pending`, và `refunded`), kèm Finance CSV Export múi giờ hiển thị `Asia/Ho_Chi_Minh`.
+- **Phạm vi Enterprise Multi-Org (Group G):**
+  - Chỉ hoàn thiện bản thiết kế kiến trúc 8 thực thể tại `docs/phase10/P10_ORG_FOUNDATION.md`; **chưa** triển khai Production và **không** xây dựng Job Marketplace / Recruiter Portal trước khi đạt Decision Gate 3/4.

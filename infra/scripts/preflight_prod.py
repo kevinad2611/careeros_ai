@@ -73,9 +73,9 @@ def validate_prod_env(env: dict[str, str]) -> tuple[list[str], list[str]]:
         "R2_ACCESS_KEY_ID",
         "R2_SECRET_ACCESS_KEY",
         "R2_ENDPOINT_URL",
-        "VCB_BANK_BIN",
-        "VCB_ACCOUNT_NUMBER",
-        "VCB_ACCOUNT_NAME",
+        "PAYOS_CLIENT_ID",
+        "PAYOS_API_KEY",
+        "PAYOS_CHECKSUM_KEY",
         "BOOTSTRAP_SUPER_ADMIN_EMAIL",
         "GRAFANA_ADMIN_PASSWORD",
         "BACKUP_ENCRYPTION_KEY",
@@ -90,8 +90,8 @@ def validate_prod_env(env: dict[str, str]) -> tuple[list[str], list[str]]:
 
     if is_placeholder(env.get("SENTRY_DSN", "")):
         warnings.append("SENTRY_DSN is empty — production error alerting will be disabled.")
-    if is_placeholder(env.get("VCB_BRANCH", "")):
-        warnings.append("VCB_BRANCH is empty — optional, recommended for transfer clarity.")
+    if is_placeholder(env.get("VCB_ACCOUNT_NUMBER", "")):
+        warnings.append("VCB_ACCOUNT_NUMBER is empty — manual Vietcombank fallback disabled (payOS active).")
 
     return errors, warnings
 

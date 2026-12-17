@@ -613,3 +613,27 @@ Expand schema → backfill và kiểm tra đối soát → dual-read nếu cần
 - **Backend Module (`backend/app/modules/taxonomy/`):**
   - `TaxonomyMasterService` kết nối `GET /api/v1/users/career-taxonomy` (đọc động node `is_active=true`, fallback an toàn về hằng số 4/14/59) và nhóm endpoint quản trị `/api/v1/admin/taxonomy/*` (RBAC `master_data:read` / `master_data:write`, ghi `admin_audit_events`).
 - **Frontend Data Flow:** `useCareerTaxonomyQuery()` (TanStack Query, `staleTime: 10 phút`, `placeholderData: CAREER_TAXONOMY_TREE`) cung cấp Master Data thống nhất cho toàn bộ ứng dụng.
+
+
+---
+
+## Cập nhật Kiến trúc Enterprise Phase 10 (2026-12-15 — Commit `cdbec33`)
+
+- **Quy mô thực tế sau Phase 10 (Modular Monolith giữ nguyên 100%):**
+  - **Backend API:** **110 API operations / 98 paths** (+6 endpoint mới trên `/api/v1`, **0 breaking changes**):
+    1. `GET /api/v1/health/dependencies` — Probe thời gian thực PostgreSQL & Redis.
+    2. `POST /api/v1/admin/payment-reconciliations/import-statement` — Nhập sao kê CSV Vietcombank (`payments:reconcile`).
+    3. `POST /api/v1/i18n/jobs/{job_id}/retry` — Khởi chạy lại bản dịch lỗi/pending (kiểm tra chủ sở hữu & consent).
+    4. `GET /api/v1/admin/ai-ops/summary` — Thống kê AI FinOps theo model/feature & cảnh báo 20%/25% (`ai_governance:read`).
+    5. `GET /api/v1/admin/revenue/summary` — Báo cáo doanh thu tách bạch Cash/Recognized/MRR/Refund (`payments:read`).
+    6. `GET /api/v1/admin/revenue/export` — Xuất sổ cái tài chính CSV UTF-8 BOM múi giờ `Asia/Ho_Chi_Minh` + UTC (`payments:read`).
+  - **Database:** 51 bảng nghiệp vụ (+1 `alembic_version`), Alembic head duy nhất `018_taxonomy_master_data`, 0 destructive migration.
+- **Bảo mật & Khả năng chịu lỗi:**
+  - `BillingService.approve_reconciliation` dùng `SELECT ... FOR UPDATE` trên `ReconciliationItem` & `Order` + chặn tự duyệt (`SELF_APPROVAL_FORBIDDEN`).
+  - `decode_access_token` trích xuất `aal`/`amr`/`mfa_verified_at` từ Supabase JWT và cưỡng chế `iss`/`aud` khi `APP_ENV=production`.
+  - Rate Limiting cấu hình động trong `config.py`: Billing `10 đơn/giờ/user`, Admin `120 req/phút/user`.
+  - Hợp nhất `quota_ledger.reserve_ai_quota_idempotent` vào FastAPI generator dependency `require_ai_quota` (`SELECT ... FOR UPDATE` trên `subscriptions`, tự `release` khi lỗi, `commit` khi thành công).
+  - Non-blocking broker TCP probe (0.15s) trong `i18n/service.py` để không treo event loop khi Redis offline.
+- **Observability & Multi-Org Design:**
+  - `backend/app/core/metrics.py` xuất các Prometheus counters/gauges (`careeros_dependency_up`, `careeros_payment_reconciliation_mismatch_total`, `careeros_translation_jobs_failed_total`, `careeros_ai_gateway_failures_total`) đồng bộ với 6 alert rules tại `infra/prometheus/alerts.yml`.
+  - Thiết kế nền tảng đa tổ chức 8 thực thể (`Organization`, `OrganizationMember`, `OrganizationRole`, `Department`, `Team`, `OrganizationInvitation`, `OrganizationSettings`, `OrganizationAudit`) và mô hình Chủ quyền dữ liệu cá nhân được lưu tại `docs/phase10/P10_ORG_FOUNDATION.md` (Design Only).

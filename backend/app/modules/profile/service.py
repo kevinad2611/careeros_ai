@@ -41,6 +41,7 @@ class ProfileService:
         industry_group_code: str | None = None,
         industry_sector_code: str | None = None,
         specialization_code: str | None = None,
+        career_goal_intent: str | None = None,
     ) -> UserProfile:
         existing = await db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
         if existing is not None:
@@ -52,7 +53,8 @@ class ProfileService:
             industry_group_code=industry_group_code,
             industry_sector_code=industry_sector_code,
             specialization_code=specialization_code,
-            completeness_score=15 if industry_group_code else 10,
+            career_goal_intent=career_goal_intent,
+            completeness_score=15 if (industry_group_code or career_goal_intent) else 10,
         )
         db.add(profile)
         await db.flush()

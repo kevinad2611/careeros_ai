@@ -12,6 +12,7 @@ from app.core.security import AuthenticatedUser, get_current_user
 from app.modules.admin.rbac import AdminContext, require_permission
 from app.modules.auth.service import AuthService
 from app.modules.billing.schemas import (
+    AdminUpdateGatewayRequest,
     CreateOrderRequest,
     ReconciliationDecisionRequest,
     ReconciliationVerifyRequest,
@@ -184,5 +185,62 @@ async def refund_admin_order(
     order = await BillingService.refund_order(db, actor=ctx, order_id=order_id, req=payload)
     return build_success_envelope(
         data=order.model_dump(mode="json"),
+        request_id=request.state.request_id,
+    )
+
+
+@router.post("/billing/webhooks/payos")
+async def receive_payos_webhook(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Receive real-time payOS VietQR webhook (authenticated via HMAC-SHA256 signature)."""
+    payload = await request.json()
+    result = await BillingService.handle_payos_webhook(db, payload=payload)
+    return build_success_envelope(data=result, request_id=request.state.request_id)
+
+
+@router.post("/billing/webhooks/sepay")
+async def receive_sepay_webhook(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Receive real-time SePay VietQR webhook (authenticated via Apikey header)."""
+    payload = await request.json()
+    auth_header = request.headers.get("Authorization", "")
+    result = await BillingService.handle_sepay_webhook(
+        db, payload=payload, auth_header=auth_header
+    )
+    return build_success_envelope(data=result, request_id=request.state.request_id)
+
+
+@router.get("/admin/payment-gateways")
+async def list_admin_payment_gateways(
+    request: Request,
+    _ctx: Annotated[AdminContext, Depends(require_permission("payments:read"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """List all payment gateways with cost ranking, webhook URL, and ENV readiness."""
+    items = await BillingService.list_gateways(db, only_enabled=False)
+    return build_success_envelope(
+        data=[i.model_dump(mode="json") for i in items],
+        request_id=request.state.request_id,
+    )
+
+
+@router.patch("/admin/payment-gateways/{gateway_code}")
+async def update_admin_payment_gateway(
+    request: Request,
+    gateway_code: str,
+    payload: AdminUpdateGatewayRequest,
+    ctx: Annotated[AdminContext, Depends(require_permission("feature_flags:write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Enable/disable a payment gateway and optionally set it as Primary for checkout."""
+    item = await BillingService.admin_update_gateway(
+        db, actor=ctx, gateway_code=gateway_code, req=payload
+    )
+    return build_success_envelope(
+        data=item.model_dump(mode="json"),
         request_id=request.state.request_id,
     )

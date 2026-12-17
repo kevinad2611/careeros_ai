@@ -43,6 +43,10 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     full_name: str = Field(..., min_length=2, max_length=150)
     user_class: UserClass | None = None
+    career_goal_intent: str | None = Field(
+        default=None,
+        pattern=r"^(find_job|grow_current|switch_career|exploring)$",
+    )
     industry_group_code: str | None = Field(default=None, max_length=64)
     industry_sector_code: str | None = Field(default=None, max_length=64)
     specialization_code: str | None = Field(default=None, max_length=64)

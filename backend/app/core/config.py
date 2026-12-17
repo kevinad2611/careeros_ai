@@ -72,7 +72,20 @@ class Settings(BaseSettings):
     free_monthly_ai_quota: int = 5
     ai_quota_enforced: bool = True
     premium_price_vnd: int = 99000
-    # Vietcombank Bank Transfer (P0) — loaded strictly from secrets, NEVER hardcoded
+    # payOS Automated VietQR Payment Gateway (Primary Production) — loaded strictly from secrets
+    payos_client_id: str = ""
+    payos_api_key: str = ""
+    payos_checksum_key: str = ""
+    payos_api_base_url: str = "https://api-merchant.payos.vn"
+    payos_return_url: str = "http://localhost:3000/billing/result?provider=payos"
+    payos_cancel_url: str = "http://localhost:3000/billing?cancelled=1"
+    payos_gateway_id: str = "37246"
+    # SePay Automated VietQR Webhook (Zero-maintenance-fee automated backup)
+    sepay_api_key: str = ""
+    sepay_bank_code: str = "VCB"
+    sepay_account_number: str = ""
+    sepay_account_name: str = ""
+    # Vietcombank Manual Bank Transfer (Optional Fallback) — loaded strictly from secrets
     vcb_bank_bin: str = ""
     vcb_account_number: str = ""
     vcb_account_name: str = ""

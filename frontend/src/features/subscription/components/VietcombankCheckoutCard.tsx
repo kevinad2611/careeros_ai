@@ -8,11 +8,13 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  ExternalLink,
   Loader2,
   RefreshCw,
   ShieldCheck,
+  Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +29,12 @@ interface GatewayOption {
   display_name_en: string;
   enabled: boolean;
   is_primary: boolean;
+  is_automated?: boolean;
   bank_config_ready: boolean;
+  cost_tier_vi?: string;
+  cost_tier_en?: string;
+  settlement_speed_vi?: string;
+  settlement_speed_en?: string;
   description_vi: string;
   description_en: string;
 }
@@ -41,6 +48,8 @@ interface BankTransferInstruction {
   amount_vnd: number;
   payment_reference: string;
   qr_image_url: string | null;
+  checkout_url?: string | null;
+  payos_order_code?: number | null;
   bank_config_ready: boolean;
   config_warning_vi: string | null;
   config_warning_en: string | null;
@@ -83,6 +92,7 @@ export function VietcombankCheckoutCard({
   const queryClient = useQueryClient();
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [selectedGatewayCode, setSelectedGatewayCode] = useState<string | null>(null);
 
   const gatewaysQuery = useQuery<GatewayOption[]>({
     queryKey: ["billing", "gateways"],
@@ -102,11 +112,17 @@ export function VietcombankCheckoutCard({
 
   const createOrderMutation = useMutation({
     mutationFn: async (planCode: BillingTier) => {
+      const enabledList = gatewaysQuery.data ?? [];
+      const chosen =
+        selectedGatewayCode ??
+        enabledList.find((g) => g.is_primary)?.gateway_code ??
+        enabledList[0]?.gateway_code ??
+        "payos";
       const res = await apiRequest<BillingOrder>("/billing/orders", {
         method: "POST",
         body: {
           plan_code: planCode,
-          gateway_code: "vietcombank",
+          gateway_code: chosen,
         },
       });
       return res.data;
@@ -116,8 +132,8 @@ export function VietcombankCheckoutCard({
       queryClient.invalidateQueries({ queryKey: ["billing", "orders"] });
       toast.success(
         isVi
-          ? `Đã tạo đơn ${order.order_code}. Vui lòng chuyển khoản đúng nội dung ${order.payment_reference}.`
-          : `Order ${order.order_code} created. Transfer exact reference ${order.payment_reference}.`,
+          ? `Đã tạo đơn ${order.order_code}. Quét mã VietQR hoặc mở cổng payOS để kích hoạt tự động.`
+          : `Order ${order.order_code} created. Scan VietQR or open payOS to activate automatically.`,
       );
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Request failed"),
@@ -157,7 +173,21 @@ export function VietcombankCheckoutCard({
   });
 
   const enabledGateways = gatewaysQuery.data ?? [];
-  const primaryGateway = enabledGateways.find((g) => g.gateway_code === "vietcombank");
+  useEffect(() => {
+    if (enabledGateways.length === 0) return;
+    if (!selectedGatewayCode || !enabledGateways.some((g) => g.gateway_code === selectedGatewayCode)) {
+      const def = enabledGateways.find((g) => g.is_primary) ?? enabledGateways[0];
+      if (def) {
+        setSelectedGatewayCode(def.gateway_code);
+      }
+    }
+  }, [enabledGateways, selectedGatewayCode]);
+
+  const activeGateway =
+    enabledGateways.find((g) => g.gateway_code === selectedGatewayCode) ??
+    enabledGateways.find((g) => g.is_primary) ??
+    enabledGateways[0] ??
+    null;
   const orders = ordersQuery.data ?? [];
   const activeOrder =
     orders.find((o) => o.id === activeOrderId) ??
@@ -197,7 +227,7 @@ export function VietcombankCheckoutCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
             <Building2 className="h-4 w-4 text-primary" />
-            {isVi ? "Thanh toán Chuyển khoản Vietcombank (P0)" : "Vietcombank Bank Transfer (P0)"}
+            {isVi ? "Phương thức Thanh toán" : "Payment Method"}
           </CardTitle>
           <Badge variant="ai" className="font-mono">
             {selectedTierLabel} · {selectedPriceLabel}
@@ -207,39 +237,103 @@ export function VietcombankCheckoutCard({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="rounded-xl border border-primary/25 bg-primary-soft/50 p-3.5 text-xs text-foreground">
-          <div className="flex items-start gap-2">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-            <div className="space-y-1">
-              <p className="font-semibold">
-                {primaryGateway
-                  ? isVi
-                    ? primaryGateway.display_name_vi
-                    : primaryGateway.display_name_en
-                  : isVi
-                    ? "Chuyển khoản Ngân hàng Vietcombank"
-                    : "Vietcombank Bank Transfer"}
-              </p>
-              <p className="text-text-secondary">
-                {isVi
-                  ? "Mỗi đơn hàng có mã tham chiếu duy nhất và số tiền cố định từ phiên bản gói. Gói chỉ kích hoạt sau khi đối soát giao dịch hợp lệ (không kích hoạt từ ảnh chụp biên lai)."
-                  : "Each order uses a unique reference code and immutable plan price. Entitlements activate only after verified bank reconciliation."}
-              </p>
+        {enabledGateways.length === 0 && !gatewaysQuery.isLoading ? (
+          <div className="rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-warning">
+            <p className="font-semibold">
+              {isVi
+                ? "Hệ thống thanh toán đang tạm bảo trì"
+                : "Payment methods are currently paused"}
+            </p>
+            <p className="mt-1">
+              {isVi
+                ? "Quản trị viên chưa bật cổng thanh toán nào trong Control Panel. Vui lòng thử lại sau."
+                : "No payment gateway is currently enabled in the Control Panel. Please try again later."}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5" role="radiogroup" aria-label={isVi ? "Chọn cổng thanh toán" : "Select payment gateway"}>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {enabledGateways.map((gw) => {
+                const selected = activeGateway?.gateway_code === gw.gateway_code;
+                return (
+                  <button
+                    key={gw.gateway_code}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setSelectedGatewayCode(gw.gateway_code)}
+                    className={`rounded-xl border p-3 text-left transition-colors ${
+                      selected
+                        ? "border-primary bg-primary-soft/60 shadow-sm"
+                        : "border-border bg-surface hover:bg-surface-muted/60"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-xs font-semibold text-foreground">
+                        {isVi ? gw.display_name_vi : gw.display_name_en}
+                      </span>
+                      {gw.is_automated ? (
+                        <Badge variant="success" className="text-[10px]">
+                          <Zap className="mr-0.5 h-2.5 w-2.5" />
+                          {isVi ? "Tự động" : "Instant"}
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-[10px]">
+                          {isVi ? "Thủ công" : "Manual"}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[11px] text-text-secondary">
+                      {isVi ? gw.description_vi : gw.description_en}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </div>
+        )}
+
+        {activeGateway ? (
+          <div className="rounded-xl border border-primary/25 bg-primary-soft/40 p-3.5 text-xs text-foreground">
+            <div className="flex items-start gap-2">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  {isVi ? activeGateway.display_name_vi : activeGateway.display_name_en}
+                </p>
+                <p className="text-text-secondary">
+                  {isVi ? activeGateway.description_vi : activeGateway.description_en}
+                </p>
+                {activeOrder?.bank_instruction?.checkout_url ? (
+                  <div className="pt-2">
+                    <Button size="sm" asChild>
+                      <a
+                        href={activeOrder.bank_instruction.checkout_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                        {isVi ? "Mở trang thanh toán payOS VietQR" : "Open payOS VietQR Checkout"}
+                      </a>
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <Button
           type="button"
           size="lg"
           className="w-full"
-          disabled={checkoutBlocked || createOrderMutation.isPending || !primaryGateway}
+          disabled={checkoutBlocked || createOrderMutation.isPending || !activeGateway}
           onClick={() => createOrderMutation.mutate(selectedTier)}
         >
           {createOrderMutation.isPending ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              {isVi ? "Đang tạo đơn chuyển khoản..." : "Creating bank transfer order..."}
+              {isVi ? "Đang tạo đơn thanh toán..." : "Creating payment order..."}
             </>
           ) : isProfessional ? (
             isVi
@@ -247,10 +341,12 @@ export function VietcombankCheckoutCard({
               : "You are on Professional (highest tier)"
           ) : checkoutBlocked ? (
             isVi ? "Vui lòng chọn gói cao hơn để nâng cấp" : "Please select a higher tier to upgrade"
+          ) : !activeGateway ? (
+            isVi ? "Chưa có cổng thanh toán khả dụng" : "No payment gateway available"
           ) : isVi ? (
-            `Tạo đơn chuyển khoản Vietcombank · ${selectedPriceLabel}`
+            `Thanh toán ${selectedPriceLabel} qua ${activeGateway.display_name_vi}`
           ) : (
-            `Create Vietcombank Transfer Order · ${selectedPriceLabel}`
+            `Pay ${selectedPriceLabel} via ${activeGateway.display_name_en}`
           )}
         </Button>
 

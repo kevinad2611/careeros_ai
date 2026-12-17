@@ -2,8 +2,10 @@ import csv
 import io
 import re
 import secrets
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fastapi import status
 from sqlalchemy import select
@@ -12,12 +14,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AppException
 from app.core.metrics import PAYMENT_MISMATCH_TOTAL
-from app.modules.admin.models import FeatureFlag
+from app.modules.admin.models import ConfigVersion, FeatureFlag
 from app.modules.admin.rbac import AdminContext, record_admin_audit
 from app.modules.auth.models import User
-from app.modules.billing.adapters import GATEWAY_ADAPTERS, get_gateway_adapter
-from app.modules.billing.models import Order, PaymentAttempt, ReconciliationItem
+from app.modules.billing.adapters import (
+    GATEWAY_ADAPTERS,
+    PayOSGatewayAdapter,
+    SePayGatewayAdapter,
+    get_gateway_adapter,
+)
+from app.modules.billing.models import (
+    Order,
+    PaymentAttempt,
+    PaymentWebhookInbox,
+    ReconciliationItem,
+)
 from app.modules.billing.schemas import (
+    AdminUpdateGatewayRequest,
     BankTransferInstruction,
     CreateOrderRequest,
     GatewayOptionResponse,
@@ -43,8 +56,8 @@ class BillingService:
             return False
         flag = await db.scalar(select(FeatureFlag).where(FeatureFlag.key == adapter.flag_key))
         if flag is None:
-            # CR-CP-002: Vietcombank is P0 default enabled; all other gateways OFF by default
-            return gateway_code == "vietcombank"
+            # payOS (primary automated VietQR) & Vietcombank (manual fallback) enabled by default
+            return gateway_code in ("payos", "vietcombank")
         return bool(flag.is_enabled)
 
     @staticmethod
@@ -55,37 +68,174 @@ class BillingService:
         settings: Settings | None = None,
     ) -> list[GatewayOptionResponse]:
         cfg = settings or get_settings()
+        primary_override: str | None = None
+        try:
+            cfg_row = await db.scalar(
+                select(ConfigVersion)
+                .where(
+                    ConfigVersion.config_key == "payment.primary_gateway",
+                    ConfigVersion.is_active.is_(True),
+                )
+                .order_by(ConfigVersion.version.desc())
+            )
+            if cfg_row is not None and isinstance(cfg_row.value_json, dict):
+                raw_primary = cfg_row.value_json.get("gateway_code")
+                if isinstance(raw_primary, str) and raw_primary.strip():
+                    primary_override = raw_primary.strip().lower()
+        except Exception:
+            primary_override = None
+
         items: list[GatewayOptionResponse] = []
         for code, adapter in GATEWAY_ADAPTERS.items():
             enabled = await BillingService.is_gateway_enabled(db, code)
             if only_enabled and not enabled:
                 continue
+            is_primary = (code == primary_override) if primary_override else adapter.is_primary
+            missing = adapter.missing_env_keys(cfg)
             items.append(
                 GatewayOptionResponse(
                     gateway_code=code,
                     display_name_vi=adapter.display_name_vi,
                     display_name_en=adapter.display_name_en,
                     enabled=enabled,
-                    is_primary=adapter.is_primary,
+                    is_primary=is_primary,
+                    is_automated=adapter.is_automated,
+                    priority_rank=adapter.priority_rank,
                     bank_config_ready=adapter.is_bank_config_ready(cfg),
+                    cost_tier_vi=adapter.cost_tier_vi,
+                    cost_tier_en=adapter.cost_tier_en,
+                    settlement_speed_vi=adapter.settlement_speed_vi,
+                    settlement_speed_en=adapter.settlement_speed_en,
+                    webhook_path=adapter.webhook_path,
+                    required_env_keys=list(adapter.required_env_keys),
+                    missing_env_keys=missing,
+                    environment=cfg.app_env,
                     description_vi=adapter.description_vi,
                     description_en=adapter.description_en,
                 )
             )
+        items.sort(key=lambda g: (0 if g.is_primary else 1, g.priority_rank))
         return items
+
+    @staticmethod
+    async def admin_update_gateway(
+        db: AsyncSession,
+        *,
+        actor: AdminContext,
+        gateway_code: str,
+        req: AdminUpdateGatewayRequest,
+        settings: Settings | None = None,
+    ) -> GatewayOptionResponse:
+        """Toggle payment gateway enabled/disabled and optionally promote to Primary."""
+        code = gateway_code.strip().lower()
+        adapter = get_gateway_adapter(code)
+        if adapter is None:
+            raise AppException(
+                code="GATEWAY_NOT_SUPPORTED",
+                message=f"Unsupported payment gateway '{code}'.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        now = datetime.now(UTC)
+        flag = await db.scalar(select(FeatureFlag).where(FeatureFlag.key == adapter.flag_key))
+        prev_enabled = (
+            bool(flag.is_enabled) if flag is not None else (code in ("payos", "vietcombank"))
+        )
+        if flag is None:
+            flag = FeatureFlag(
+                id=uuid.uuid4(),
+                key=adapter.flag_key,
+                name_vi=adapter.display_name_vi,
+                name_en=adapter.display_name_en,
+                description=adapter.description_vi,
+                is_enabled=req.enabled,
+                scope_type="platform",
+                version=1,
+                previous_state_json={"is_enabled": prev_enabled},
+                updated_by=actor.user.id,
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(flag)
+        else:
+            flag.previous_state_json = {"is_enabled": bool(flag.is_enabled)}
+            flag.is_enabled = req.enabled
+            flag.version = int(flag.version) + 1
+            flag.updated_by = actor.user.id
+            flag.updated_at = now
+
+        if req.set_as_primary and req.enabled:
+            prev_cfgs = list(
+                (
+                    await db.scalars(
+                        select(ConfigVersion).where(
+                            ConfigVersion.config_key == "payment.primary_gateway",
+                            ConfigVersion.is_active.is_(True),
+                        )
+                    )
+                ).all()
+            )
+            max_ver = 0
+            for pc in prev_cfgs:
+                pc.is_active = False
+                max_ver = max(max_ver, int(pc.version))
+            db.add(
+                ConfigVersion(
+                    id=uuid.uuid4(),
+                    config_key="payment.primary_gateway",
+                    category="payment",
+                    version=max_ver + 1,
+                    value_json={"gateway_code": code},
+                    is_active=True,
+                    change_reason=req.reason.strip(),
+                    created_by=actor.user.id,
+                    created_at=now,
+                )
+            )
+
+        await record_admin_audit(
+            db,
+            actor=actor.user,
+            actor_roles=sorted(actor.roles),
+            action="billing.gateway.updated",
+            resource_type="payment_gateway",
+            resource_id=code,
+            before={"enabled": prev_enabled},
+            after={"enabled": req.enabled, "set_as_primary": req.set_as_primary},
+            reason=req.reason.strip(),
+        )
+        await db.commit()
+
+        all_gws = await BillingService.list_gateways(db, only_enabled=False, settings=settings)
+        for item in all_gws:
+            if item.gateway_code == code:
+                return item
+        raise AppException(
+            code="GATEWAY_NOT_FOUND",
+            message=f"Gateway '{code}' not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
 
     @staticmethod
     def _build_bank_instruction(
         order: Order,
         attempt: PaymentAttempt | None,
     ) -> BankTransferInstruction | None:
-        if order.gateway_code != "vietcombank":
+        if order.gateway_code not in ("payos", "sepay", "vietcombank"):
             return None
         snap = (attempt.bank_snapshot if attempt else {}) or {}
         ready = bool(snap.get("bank_config_ready", False))
+        is_payos = order.gateway_code == "payos"
+        raw_payos_code = snap.get("payos_order_code")
+        payos_code = int(raw_payos_code) if raw_payos_code is not None else None
         return BankTransferInstruction(
             bank_name=str(
-                snap.get("bank_name") or "Vietcombank (Ngân hàng TMCP Ngoại thương Việt Nam)"
+                snap.get("bank_name")
+                or (
+                    "payOS Automated VietQR"
+                    if is_payos
+                    else "Vietcombank (Ngân hàng TMCP Ngoại thương Việt Nam)"
+                )
             ),
             bank_bin=str(snap.get("bank_bin") or ""),
             account_number=str(snap.get("account_number") or ""),
@@ -94,18 +244,30 @@ class BillingService:
             amount_vnd=int(order.amount_vnd),
             payment_reference=order.payment_reference,
             qr_image_url=attempt.qr_payload if attempt else None,
+            checkout_url=str(snap["checkout_url"]) if snap.get("checkout_url") else None,
+            payos_order_code=payos_code,
             bank_config_ready=ready,
             config_warning_vi=(
                 None
                 if ready
-                else "Thông tin tài khoản Vietcombank chưa được cấu hình trong biến môi trường "
-                "bảo mật (VCB_BANK_BIN, VCB_ACCOUNT_NUMBER, VCB_ACCOUNT_NAME)."
+                else (
+                    "Thông tin kết nối payOS chưa được cấu hình trong biến môi trường bảo mật "
+                    "(PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY)."
+                    if is_payos
+                    else "Thông tin tài khoản Vietcombank chưa được cấu hình trong biến môi trường "
+                    "bảo mật (VCB_BANK_BIN, VCB_ACCOUNT_NUMBER, VCB_ACCOUNT_NAME)."
+                )
             ),
             config_warning_en=(
                 None
                 if ready
-                else "Vietcombank beneficiary secrets (VCB_BANK_BIN, VCB_ACCOUNT_NUMBER, "
-                "VCB_ACCOUNT_NAME) are not yet configured in this environment."
+                else (
+                    "payOS secrets (PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY) "
+                    "are not yet configured in this environment."
+                    if is_payos
+                    else "Vietcombank beneficiary secrets (VCB_BANK_BIN, VCB_ACCOUNT_NUMBER, "
+                    "VCB_ACCOUNT_NAME) are not yet configured in this environment."
+                )
             ),
         )
 
@@ -197,7 +359,10 @@ class BillingService:
         now = datetime.now(UTC)
         short_token = secrets.token_hex(4).upper()
         order_code = f"ORD-{now.strftime('%Y%m%d')}-{short_token}"
-        payment_reference = f"COS{short_token}"
+        payos_numeric_code = (int(time.time() * 1000) % 8_999_999_999) + 1_000_000_000
+        payment_reference = (
+            f"COS{payos_numeric_code}" if gateway_code == "payos" else f"COS{short_token}"
+        )
         expires_at = now + timedelta(minutes=max(5, int(cfg.vcb_order_expiry_minutes)))
 
         order = Order(
@@ -218,12 +383,21 @@ class BillingService:
         db.add(order)
         await db.flush()
 
-        init_result = adapter.create_payment(
-            order_code=order_code,
-            amount_vnd=int(order.amount_vnd),
-            payment_reference=payment_reference,
-            settings=cfg,
-        )
+        if isinstance(adapter, PayOSGatewayAdapter):
+            init_result = await adapter.create_payment_link_async(
+                numeric_order_code=payos_numeric_code,
+                order_code=order_code,
+                amount_vnd=int(order.amount_vnd),
+                description=payment_reference,
+                settings=cfg,
+            )
+        else:
+            init_result = adapter.create_payment(
+                order_code=order_code,
+                amount_vnd=int(order.amount_vnd),
+                payment_reference=payment_reference,
+                settings=cfg,
+            )
         attempt = PaymentAttempt(
             id=uuid.uuid4(),
             order_id=order.id,
@@ -1001,3 +1175,353 @@ class BillingService:
             invalid_count=invalid_count,
             rows=results,
         )
+
+    @staticmethod
+    async def handle_payos_webhook(
+        db: AsyncSession,
+        *,
+        payload: dict[str, Any],
+        settings: Settings | None = None,
+    ) -> dict[str, Any]:
+        """Process real-time payOS webhook with HMAC-SHA256 verification & idempotency."""
+        cfg = settings or get_settings()
+        adapter = PayOSGatewayAdapter()
+        now = datetime.now(UTC)
+        data = payload.get("data") or {}
+        signature = str(payload.get("signature") or "")
+
+        # payOS webhook URL verification ping (orderCode=123 or test description)
+        raw_order_code = data.get("orderCode") if isinstance(data, dict) else None
+        if raw_order_code == 123 or (
+            isinstance(data, dict) and data.get("description") == "Ma giao dich thu nghiem"
+        ):
+            return {"status": "webhook_verified", "test_ping": True}
+
+        sig_valid = adapter.verify_webhook(payload=payload, signature=signature, settings=cfg)
+        if not sig_valid:
+            bad_event_id = f"payos-bad-{uuid.uuid4().hex[:16]}"
+            db.add(
+                PaymentWebhookInbox(
+                    id=uuid.uuid4(),
+                    gateway_code="payos",
+                    event_id=bad_event_id,
+                    signature_valid=False,
+                    payload_json=payload,
+                    processing_status="failed",
+                    error_message="Invalid payOS HMAC-SHA256 signature",
+                    received_at=now,
+                    created_at=now,
+                )
+            )
+            await db.commit()
+            raise AppException(
+                code="PAYOS_INVALID_SIGNATURE",
+                message="Invalid payOS webhook signature.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        provider_ref = str(data.get("reference") or raw_order_code or uuid.uuid4().hex)
+        event_id = f"payos:{provider_ref}"
+        existing_inbox = await db.scalar(
+            select(PaymentWebhookInbox).where(PaymentWebhookInbox.event_id == event_id)
+        )
+        if existing_inbox is not None and existing_inbox.processing_status == "processed":
+            return {"status": "already_processed", "event_id": event_id}
+
+        inbox = existing_inbox or PaymentWebhookInbox(
+            id=uuid.uuid4(),
+            gateway_code="payos",
+            event_id=event_id,
+            signature_valid=True,
+            payload_json=payload,
+            processing_status="received",
+            received_at=now,
+            created_at=now,
+        )
+        if existing_inbox is None:
+            db.add(inbox)
+            await db.flush()
+
+        # Check payOS payment success flag
+        if str(payload.get("code") or "") != "00" or not bool(payload.get("success")):
+            inbox.processing_status = "ignored"
+            inbox.error_message = f"Non-success payOS code: {payload.get('code')}"
+            inbox.processed_at = now
+            await db.commit()
+            return {"status": "ignored", "event_id": event_id}
+
+        expected_ref = f"COS{raw_order_code}" if raw_order_code is not None else ""
+        order = await db.scalar(
+            select(Order)
+            .where(Order.payment_reference == expected_ref, Order.gateway_code == "payos")
+            .with_for_update()
+        )
+        if order is None:
+            inbox.processing_status = "ignored"
+            inbox.error_message = f"Order not found for payOS orderCode={raw_order_code}"
+            inbox.processed_at = now
+            await db.commit()
+            return {"status": "order_not_found", "event_id": event_id}
+
+        if order.status == "paid":
+            inbox.processing_status = "processed"
+            inbox.processed_at = now
+            await db.commit()
+            return {"status": "already_paid", "order_code": order.order_code}
+
+        received_amount = int(data.get("amount") or 0)
+        if received_amount != int(order.amount_vnd):
+            PAYMENT_MISMATCH_TOTAL.labels(gateway="payos").inc()
+            mismatch_reason = (
+                f"payOS amount mismatch: expected {order.amount_vnd}, received {received_amount}"
+            )
+            db.add(
+                ReconciliationItem(
+                    id=uuid.uuid4(),
+                    order_id=order.id,
+                    gateway_code="payos",
+                    bank_txn_id=provider_ref[:128],
+                    expected_amount_vnd=int(order.amount_vnd),
+                    received_amount_vnd=received_amount,
+                    expected_reference=order.payment_reference,
+                    received_reference=str(data.get("description") or "")[:128],
+                    beneficiary_matched=True,
+                    mismatch_reason=mismatch_reason,
+                    status="mismatch",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            inbox.processing_status = "failed"
+            inbox.error_message = mismatch_reason
+            inbox.processed_at = now
+            await db.commit()
+            return {"status": "amount_mismatch", "order_code": order.order_code}
+
+        plan_version = await db.scalar(
+            select(PlanVersion).where(PlanVersion.id == order.plan_version_id)
+        )
+        duration_days = max(1, int(plan_version.duration_days or 30)) if plan_version else 30
+        quota_limit = plan_version.ai_quota_limit if plan_version else None
+
+        order.status = "paid"
+        order.paid_at = now
+        order.updated_at = now
+
+        attempt = await db.scalar(
+            select(PaymentAttempt)
+            .where(PaymentAttempt.order_id == order.id)
+            .order_by(PaymentAttempt.created_at.desc())
+        )
+        if attempt is not None:
+            attempt.status = "succeeded"
+            attempt.provider_txn_id = provider_ref[:128]
+            attempt.updated_at = now
+
+        sub = await db.scalar(
+            select(Subscription).where(Subscription.user_id == order.user_id).with_for_update()
+        )
+        if sub is None:
+            sub = Subscription(
+                id=uuid.uuid4(),
+                user_id=order.user_id,
+                plan="premium",
+                billing_tier=order.plan_code,
+                status="active",
+                ai_quota_limit=quota_limit,
+                started_at=now,
+                expires_at=now + timedelta(days=duration_days),
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(sub)
+            await db.flush()
+        else:
+            base_exp = sub.expires_at if (sub.expires_at and sub.expires_at > now) else now
+            sub.plan = "premium"
+            sub.billing_tier = order.plan_code
+            sub.status = "active"
+            sub.ai_quota_limit = quota_limit
+            sub.expires_at = base_exp + timedelta(days=duration_days)
+            sub.updated_at = now
+
+        db.add(
+            Payment(
+                id=uuid.uuid4(),
+                user_id=order.user_id,
+                subscription_id=sub.id,
+                gateway="payos",
+                transaction_id=provider_ref[:128],
+                idempotency_key=f"payos-wh-{event_id}",
+                amount=int(order.amount_vnd),
+                currency=order.currency,
+                status="succeeded",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+        inbox.processing_status = "processed"
+        inbox.processed_at = now
+        await db.commit()
+        return {
+            "status": "paid",
+            "order_code": order.order_code,
+            "plan_code": order.plan_code,
+            "event_id": event_id,
+        }
+
+    @staticmethod
+    async def handle_sepay_webhook(
+        db: AsyncSession,
+        *,
+        payload: dict[str, Any],
+        auth_header: str,
+        settings: Settings | None = None,
+    ) -> dict[str, Any]:
+        """Process real-time SePay webhook (Apikey auth, idempotent inbox, amount check)."""
+        cfg = settings or get_settings()
+        adapter = SePayGatewayAdapter()
+        now = datetime.now(UTC)
+
+        if not adapter.verify_webhook(payload=payload, signature=auth_header, settings=cfg):
+            db.add(
+                PaymentWebhookInbox(
+                    id=uuid.uuid4(),
+                    gateway_code="sepay",
+                    event_id=f"sepay-bad-{uuid.uuid4().hex[:16]}",
+                    signature_valid=False,
+                    payload_json=payload,
+                    processing_status="failed",
+                    error_message="Invalid SePay Apikey authorization header",
+                    received_at=now,
+                    created_at=now,
+                )
+            )
+            await db.commit()
+            raise AppException(
+                code="SEPAY_INVALID_API_KEY",
+                message="Invalid SePay webhook API key.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        if str(payload.get("transferType") or "").lower() != "in":
+            return {"status": "ignored_outgoing"}
+
+        provider_txn_id = str(payload.get("id") or payload.get("referenceCode") or uuid.uuid4().hex)
+        event_id = f"sepay:{provider_txn_id}"
+        existing_inbox = await db.scalar(
+            select(PaymentWebhookInbox).where(PaymentWebhookInbox.event_id == event_id)
+        )
+        if existing_inbox is not None and existing_inbox.processing_status == "processed":
+            return {"status": "already_processed", "event_id": event_id}
+
+        inbox = existing_inbox or PaymentWebhookInbox(
+            id=uuid.uuid4(),
+            gateway_code="sepay",
+            event_id=event_id,
+            signature_valid=True,
+            payload_json=payload,
+            processing_status="received",
+            received_at=now,
+            created_at=now,
+        )
+        if existing_inbox is None:
+            db.add(inbox)
+            await db.flush()
+
+        content = str(payload.get("content") or payload.get("description") or "")
+        ref_match = re.search(r"\b(COS[A-Z0-9]{6,16})\b", content.upper())
+        if not ref_match:
+            inbox.processing_status = "ignored"
+            inbox.error_message = "No COS payment reference found in transfer content"
+            inbox.processed_at = now
+            await db.commit()
+            return {"status": "no_reference", "event_id": event_id}
+
+        expected_ref = ref_match.group(1)
+        order = await db.scalar(
+            select(Order)
+            .where(Order.payment_reference == expected_ref, Order.gateway_code == "sepay")
+            .with_for_update()
+        )
+        if order is None:
+            inbox.processing_status = "ignored"
+            inbox.error_message = f"Order not found for SePay ref={expected_ref}"
+            inbox.processed_at = now
+            await db.commit()
+            return {"status": "order_not_found", "event_id": event_id}
+
+        if order.status == "paid":
+            inbox.processing_status = "processed"
+            inbox.processed_at = now
+            await db.commit()
+            return {"status": "already_paid", "order_code": order.order_code}
+
+        received_amount = int(payload.get("transferAmount") or 0)
+        if received_amount != int(order.amount_vnd):
+            PAYMENT_MISMATCH_TOTAL.labels(gateway="sepay").inc()
+            inbox.processing_status = "failed"
+            inbox.error_message = (
+                f"SePay amount mismatch: expected {order.amount_vnd}, received {received_amount}"
+            )
+            inbox.processed_at = now
+            await db.commit()
+            return {"status": "amount_mismatch", "order_code": order.order_code}
+
+        plan_version = await db.scalar(
+            select(PlanVersion).where(PlanVersion.id == order.plan_version_id)
+        )
+        duration_days = max(1, int(plan_version.duration_days or 30)) if plan_version else 30
+        quota_limit = plan_version.ai_quota_limit if plan_version else None
+
+        order.status = "paid"
+        order.paid_at = now
+        order.updated_at = now
+
+        sub = await db.scalar(
+            select(Subscription).where(Subscription.user_id == order.user_id).with_for_update()
+        )
+        if sub is None:
+            sub = Subscription(
+                id=uuid.uuid4(),
+                user_id=order.user_id,
+                plan="premium",
+                billing_tier=order.plan_code,
+                status="active",
+                ai_quota_limit=quota_limit,
+                started_at=now,
+                expires_at=now + timedelta(days=duration_days),
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(sub)
+            await db.flush()
+        else:
+            base_exp = sub.expires_at if (sub.expires_at and sub.expires_at > now) else now
+            sub.plan = "premium"
+            sub.billing_tier = order.plan_code
+            sub.status = "active"
+            sub.ai_quota_limit = quota_limit
+            sub.expires_at = base_exp + timedelta(days=duration_days)
+            sub.updated_at = now
+
+        db.add(
+            Payment(
+                id=uuid.uuid4(),
+                user_id=order.user_id,
+                subscription_id=sub.id,
+                gateway="sepay",
+                transaction_id=provider_txn_id[:128],
+                idempotency_key=f"sepay-wh-{event_id}",
+                amount=int(order.amount_vnd),
+                currency=order.currency,
+                status="succeeded",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        inbox.processing_status = "processed"
+        inbox.processed_at = now
+        await db.commit()
+        return {"status": "paid", "order_code": order.order_code, "event_id": event_id}

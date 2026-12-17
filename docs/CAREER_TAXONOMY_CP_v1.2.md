@@ -166,3 +166,12 @@ Giữ nguyên 4 nhóm ngành, 14 ngành và 59 chuyên ngành (**77 node gốc**
 **Hiển thị:** Locale do người dùng chọn và được lưu trong profile/cookie; mọi menu, thông báo, validation, giá, đơn vị, ngày tháng và nội dung động phải theo cùng locale. UI labels dùng i18n dictionaries (`vi.json`, `en.json`), không gửi qua AI mỗi lần render. Nội dung động chỉ hiển thị bản `ready` khớp `source_version`; nếu bản dịch chưa sẵn sàng, hiển thị trạng thái “Đang chuẩn bị bản tiếng Anh” theo locale hoặc thông báo nhất quán, không trộn đoạn tiếng Việt vào giao diện tiếng Anh. Cho phép người dùng xem trước, chỉnh sửa bản dịch và ghi audit; QA kiểm thử chuyển ngôn ngữ không reload mất trạng thái.
 
 **Điều kiện nghiệm thu:** (a) chuyển khoản Vietcombank sai số tiền/nội dung không kích hoạt gói; (b) một giao dịch đối soát lặp không cấp quyền hai lần; (c) cổng khác không xuất hiện khi flag tắt; (d) cập nhật tiếng Việt làm bản dịch cũ mất hiệu lực; (e) UI ở `en` không có nhãn/đoạn nghiệp vụ tiếng Việt; (f) số tiền, mã, tên riêng và ngày tháng được bảo toàn/định dạng đúng; (g) bản dịch lỗi có retry, audit và không mất dữ liệu gốc.
+
+
+---
+
+## Cập nhật Đồng bộ sau Enterprise Phase 10 (2026-12-15 — Commit `cdbec33`)
+
+- **Trạng thái Database & Migration:** `018_taxonomy_master_data` tiếp tục là **Alembic head duy nhất** toàn hệ thống (không phát sinh schema drift trong suốt Phase 10), giữ nguyên 77 node chuẩn (`4 L1 / 14 L2 / 59 L3`) và bảng alias đa ngôn ngữ.
+- **Độ ổn định CI & Fallback:** Endpoint `GET /api/v1/users/career-taxonomy` đã được xác nhận fallback an toàn về cây taxonomy tĩnh 4/14/59 khi DB tạm gián đoạn hoặc trong môi trường CI không nối DB live.
+- **Chuẩn bị tích hợp Đa tổ chức tương lai (Group G):** Trong đặc tả `docs/phase10/P10_ORG_FOUNDATION.md`, bảng `organizations` đã thiết kế trường `industry_code` tham chiếu logic trực tiếp tới `career_taxonomy_nodes.code` để đồng bộ hóa phân loại ngành nghề từ cấp cá nhân lên cấp doanh nghiệp ở giai đoạn sau Gate 3/4.

@@ -40,9 +40,31 @@ test.describe("CareerOS AI — Bilingual VI/EN E2E Acceptance (Group D4)", () =>
   test("Protected routes redirect cleanly when unauthenticated in both VI and EN", async ({
     page,
   }) => {
-    for (const route of ["/dashboard", "/profile", "/resume", "/billing", "/admin"]) {
+    for (const route of [
+      "/dashboard",
+      "/profile",
+      "/resume",
+      "/billing",
+      "/admin",
+      "/admin/occupations",
+      "/admin/career-paths",
+      "/admin/career-reviews",
+    ]) {
       await page.goto(route);
       await expect(page).toHaveURL(/\/login/);
     }
+  });
+
+  test("Wave 1-4: /register renders 4 cross-industry career goals and fits 375px mobile without overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/register");
+    const radios = page.getByRole("radio");
+    await expect(radios).toHaveCount(4);
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2
+    );
+    expect(hasHorizontalOverflow).toBeFalsy();
   });
 });

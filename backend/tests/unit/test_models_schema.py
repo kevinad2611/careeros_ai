@@ -81,13 +81,32 @@ EXPECTED_TABLES = {
     # P9.10 Master Data Career Taxonomy (2 tables, migration 018)
     "taxonomy_nodes",
     "taxonomy_aliases",
+    # Wave 1 Cross-Industry Career Domain Core (7 tables, migration 019)
+    "career_occupations",
+    "occupation_specializations",
+    "occupation_sources",
+    "job_roles",
+    "job_levels",
+    "occupation_roles",
+    "career_user_positions",
+    # Wave 2 Career Intelligence: Paths, Competencies & Regulatory Rules (7 tables, migration 020)
+    "skill_rubrics",
+    "role_skills",
+    "career_path_versions",
+    "career_path_nodes",
+    "career_path_edges",
+    "transition_requirements",
+    "regulatory_rules",
+    # Wave 3 Governance & Sourced Salary Benchmarks (2 tables, migration 021)
+    "career_data_reviews",
+    "salary_benchmarks",
 }
 
 
 def test_all_16_ddd_tables_registered() -> None:
     registered = set(Base.metadata.tables.keys())
     assert registered == EXPECTED_TABLES
-    assert len(registered) == 51
+    assert len(registered) == 67
 
 
 def test_every_table_uses_uuid_primary_key_and_utc_created_at() -> None:

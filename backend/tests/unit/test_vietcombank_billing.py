@@ -109,7 +109,7 @@ async def test_cr_cp_002_c_disabled_gateways_hidden_and_rejected() -> None:
     db.scalar = AsyncMock(side_effect=_scalar_side_effect)
 
     enabled_gateways = await BillingService.list_gateways(db, only_enabled=True)
-    assert [g.gateway_code for g in enabled_gateways] == ["vietcombank"]
+    assert [g.gateway_code for g in enabled_gateways] == ["payos", "vietcombank"]
 
     user = _make_user()
     for disabled_gw in ("vnpay", "momo", "zalopay", "viettel_money"):

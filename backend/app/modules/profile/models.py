@@ -73,6 +73,12 @@ class UserProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         default=False,
         server_default=text("false"),
     )
+    career_goal_intent: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    primary_occupation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("career_occupations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
 
 class Experience(UUIDPrimaryKeyMixin, TimestampMixin, Base):

@@ -265,3 +265,17 @@ Loading, empty, error, forbidden, pending approval, published, archived, gateway
 - **Trang Ứng dụng (`CareerTaxonomySelector.tsx`):**
   - Tích hợp **thanh Tìm nhanh chuyên ngành 1 chạm (VI / EN / Alias)** ngay trên đầu bộ chọn 3 cấp (gõ ≥ 2 ký tự → gợi ý tối đa 6 chuyên ngành → bấm 1 lần tự chọn đủ L1 + L2 + L3).
   - Hiển thị mô tả ngắn chuyên ngành đã chọn và badge `Mã lưu trữ (Lịch sử)` khi mã cũ đã bị ẩn trong Control Panel nhưng vẫn bảo toàn dữ liệu hồ sơ người dùng.
+
+
+---
+
+## Cập nhật UI/UX Enterprise Phase 10 (2026-12-15 — Commit `cdbec33`)
+
+- **Tổng số trang Frontend:** **31 static pages build sạch** (Next.js 15 App Router, 0 lỗi TypeScript, 0 cảnh báo ESLint), gồm **10 trang Control Panel** phân quyền động trên `AdminShell.tsx`:
+  - `/admin` (Tổng quan), `/admin/plans`, `/admin/reconciliations`, `/admin/revenue` *(mới)*, `/admin/ai-ops` *(mới)*, `/admin/taxonomy`, `/admin/flags`, `/admin/configs`, `/admin/users`, `/admin/audit`.
+- **Các màn hình & thành phần UI mới bổ sung:**
+  1. **AI Operations & FinOps (`/admin/ai-ops` — `AdminAiOpsView.tsx`):** Bộ lọc tháng `YYYY-MM`, banner cảnh báo 3 mức (`ok` / `warning ≥ 20%` / `escalation ≥ 25%`) kèm ghi chú không tự động đổi giá/cắt quyền lợi, 4 thẻ KPI (Requests, Tokens & Cost, Cost/Request & User, Latency avg/p95 + Error/Fallback), và 2 bảng phân bổ theo Model & Feature (hỗ trợ đầy đủ VI/EN).
+  2. **Revenue Analytics & Finance Ledger (`/admin/revenue` — `AdminRevenueView.tsx`):** Badge múi giờ `Asia/Ho_Chi_Minh (UTC+7)`, hộp thông báo nguyên tắc kế toán, 4 thẻ KPI (Cash Collected, Recognized Revenue, Recurring MRR loại trừ gói 14 ngày, Refunds & Conversion/Churn), 2 bảng đối soát theo Gói & Cổng thanh toán, và nút tải **Xuất Finance CSV**.
+  3. **Nhập sao kê CSV Vietcombank (`/admin/reconciliations` — `AdminReconciliationsView.tsx`):** Bổ sung nút tải file CSV sao kê ngân hàng và banner tổng kết số lượng khớp/lệch/trùng ngay trên giao diện đối soát.
+  4. **Quản lý sự đồng ý dịch song ngữ (`/profile` — `BilingualConsentCard.tsx`):** Card giải thích rõ phạm vi dữ liệu nhạy cảm và nút bật/tắt `bilingual_auto_translate_consent` đồng bộ trực tiếp `PATCH /api/v1/i18n/preferences`.
+  5. **App Brand Icon (`frontend/src/app/icon.svg`):** Khắc phục triệt để lỗi 404 `/favicon.ico` trên toàn ứng dụng (đã xác minh 0 console error qua Playwright E2E).

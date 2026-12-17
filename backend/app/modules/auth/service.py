@@ -81,6 +81,7 @@ class AuthService:
             industry_group_code=payload.industry_group_code,
             industry_sector_code=payload.industry_sector_code,
             specialization_code=payload.specialization_code,
+            career_goal_intent=payload.career_goal_intent,
         )
         await SubscriptionService.initialize_free_subscription(db, user.id)
         if payload.referral_code and payload.referral_code.strip():
