@@ -3,8 +3,8 @@
 **Dự án:** CareerOS AI  
 **Repository:** `https://github.com/kevinad2611/careeros_ai.git`  
 **Ngày rà soát:** 2026-12-17  
-**Commit HEAD hiện tại:** `ecd871a` (`main` ↔ `origin/main` đồng bộ 100%)  
-**Phạm vi:** Trạng thái Git, nhánh & lịch sử commit, vệ sinh bảo mật (Secrets Hygiene), quy trình CI/CD (`.github/workflows/*`), và khuyến nghị cải thiện trước khi mở khóa Production.
+**Commit HEAD hiện tại:** `52e3af0` (`main` ↔ `origin/main` đồng bộ 100%, tag `v2.0.0-rc2`)  
+**Phạm vi:** Trạng thái Git, nhánh & lịch sử commit, vệ sinh bảo mật (Secrets Hygiene), quy trình CI/CD (`.github/workflows/*`), bản đồ mã nguồn Graphify, và kết quả khắc phục sau kiểm toán.
 
 ---
 
@@ -14,24 +14,25 @@
 |---|---|
 | **Remote `origin`** | `https://github.com/kevinad2611/careeros_ai.git` |
 | **Nhánh hiện tại** | `main` (duy nhất 1 nhánh, khớp hoàn toàn với `origin/main`) |
-| **Commit HEAD** | `ecd871a` — `docs(wave4): update enterprise acceptance report with live payOS verification & graphify map` |
-| **Tổng số commits** | **17 commits** |
-| **Tổng số file đang theo dõi** | **672 files** |
-| **Release Tags** | **0 tags** *(chưa gắn tag release `v2.0.0-rc2`)* |
-| **Working Tree** | Sạch các file đã theo dõi; còn 1 file ảnh chụp màn hình chưa theo dõi tại thư mục gốc (`Screenshot 2026-12-17 102047.png`) |
+| **Commit HEAD** | `52e3af0` — `ci(github): gate deploy.yml on v* tags, fix npm cache lockfile, ignore local screenshots & add audit report` |
+| **Tổng số commits** | **18 commits** |
+| **Tổng số file đang theo dõi** | **673 files** |
+| **Release Tags** | **1 tag:** `v2.0.0-rc2` (`origin/v2.0.0-rc2`) |
+| **Working Tree** | **Sạch 100%** (`0` file modified / untracked; `Screenshot *.png` đã được thêm vào `.gitignore`) |
+| **Bản đồ mã nguồn (Graphify)** | **6,796 nodes · 18,835 edges · 286 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.html`, `graph.json`) |
 | **Truy vấn GitHub REST API / `gh` CLI** | Máy local chưa cài `gh` CLI; gọi API không xác thực trả về `403 Forbidden` (do giới hạn rate-limit/quyền riêng tư) → **chưa truy xuất trực tiếp lịch sử chạy Actions trên web GitHub**, toàn bộ phân tích CI/CD dưới đây dựa trên mã nguồn workflow thực tế. |
 
 ### 10 Commit gần nhất trên `main`
-1. `ecd871a` — `docs(wave4): update enterprise acceptance report with live payOS verification & graphify map`
-2. `2338d43` — `feat(v2.0): cross-industry career domain, dynamic payment gateways (payOS/SePay) & control panel`
-3. `cdbec33` — `feat(phase10): complete Enterprise Phase 10 security, payment, bilingual, FinOps, revenue analytics & release gate`
-4. `6eec20a` — `fix(ci): fallback to static taxonomy when DB unavailable & mock get_db in unit test`
-5. `57c086a` — `feat(taxonomy): add P9.10 Master Data CRUD (/admin/taxonomy), 1-click app search & sync 6 v1.2-CP docs`
-6. `699c66b` — `feat(control-panel): deliver CareerOS AI v1.2 (RBAC, Plan Catalog, Vietcombank P0, Bilingual Engine)`
-7. `4515fd8` — `feat(resume): add 4-step workflow, persist JD match history, sync rewrites to profile, and sync docs (P8.12-P8.13)`
-8. `3087295` — `feat(profile): implement 5-step guided wizard with strict locking and fix linkedin sync (P8.10-P8.11)`
-9. `cbdb5fa` — `fix(qa): resolve referral 500, analytics masking, 14-route mobile/VI-EN/WCAG polish, and install QA skills (P8.8-P8.9)`
-10. `6e9c59b` — `fix(dashboard,ci): enforce 100% checklist completion with progress bars and isolate checkout tests`
+1. `52e3af0` *(tag: `v2.0.0-rc2`)* — `ci(github): gate deploy.yml on v* tags, fix npm cache lockfile, ignore local screenshots & add audit report`
+2. `ecd871a` — `docs(wave4): update enterprise acceptance report with live payOS verification & graphify map`
+3. `2338d43` — `feat(v2.0): cross-industry career domain, dynamic payment gateways (payOS/SePay) & control panel`
+4. `cdbec33` — `feat(phase10): complete Enterprise Phase 10 security, payment, bilingual, FinOps, revenue analytics & release gate`
+5. `6eec20a` — `fix(ci): fallback to static taxonomy when DB unavailable & mock get_db in unit test`
+6. `57c086a` — `feat(taxonomy): add P9.10 Master Data CRUD (/admin/taxonomy), 1-click app search & sync 6 v1.2-CP docs`
+7. `699c66b` — `feat(control-panel): deliver CareerOS AI v1.2 (RBAC, Plan Catalog, Vietcombank P0, Bilingual Engine)`
+8. `4515fd8` — `feat(resume): add 4-step workflow, persist JD match history, sync rewrites to profile, and sync docs (P8.12-P8.13)`
+9. `3087295` — `feat(profile): implement 5-step guided wizard with strict locking and fix linkedin sync (P8.10-P8.11)`
+10. `cbdb5fa` — `fix(qa): resolve referral 500, analytics masking, 14-route mobile/VI-EN/WCAG polish, and install QA skills (P8.8-P8.9)`
 
 ---
 
@@ -39,10 +40,10 @@
 
 | Hạng mục kiểm tra | Trạng thái | Bằng chứng |
 |---|---|---|
-| **File `.env` / Private Keys bị theo dõi** | **ĐẠT (AN TOÀN)** | `git ls-files` chỉ có `.env.production.example`; toàn bộ `.env`, `backend/.env`, `.env.production`, `*.pem`, `*.key` đều bị chặn bởi `.gitignore`. |
-| **Quét lộ khóa bí mật (`PAYOS_*`, `sk-*`, `ghp_*`)** | **ĐẠT (0 RÒ RỈ)** | `git grep` trên toàn bộ 672 file mã nguồn trả về **0 kết quả khớp** (`SCAN_EXIT: 1`). |
+| **File `.env` / Private Keys / Backup Vault bị theo dõi** | **ĐẠT (AN TOÀN)** | `git ls-files` chỉ có `.env.production.example`; toàn bộ `.env`, `backend/.env`, `.env.production`, `*.pem`, `*.key`, và `infra/data/backups/pg_vault/` (chứa file sao lưu mã hóa AES-256-GCM) đều bị chặn bởi `.gitignore`. |
+| **Quét lộ khóa bí mật (`PAYOS_*`, `sk-*`, `ghp_*`)** | **ĐẠT (0 RÒ RỈ)** | `git grep` trên toàn bộ 673 file mã nguồn trả về **0 kết quả khớp** (`SCAN_EXIT: 1`). |
 | **Dung lượng file lớn nhất trong Repo** | **NHẸ / ỔN ĐỊNH** | File lớn nhất là `.agents/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json` (`804.6 KB`), tiếp theo là `google-fonts.csv` (`729.7 KB`), `google-font-licenses.json` (`423 KB`), `docs/CAREEROS_CP_v1.2_MASTER_CONSOLIDATED.md` (`270 KB`), `frontend/package-lock.json` (`220.4 KB`). Không có file binary nặng (> 5 MB). |
-| **File rác trong Working Tree** | **CẦN DỌN** | File `Screenshot 2026-12-17 102047.png` nằm chưa theo dõi ở thư mục gốc (đã được loại trừ khỏi commit nhưng nên xóa hoặc đưa vào `.gitignore`). |
+| **File rác trong Working Tree** | **ĐÃ DỌN SẠCH** | Đã thêm quy tắc `Screenshot *.png` vào `.gitignore` (`git status` sạch 100%). |
 
 ---
 
@@ -50,9 +51,9 @@
 
 Repository hiện có 2 workflow tại `.github/workflows/`:
 1. **`.github/workflows/ci.yml`** (`66` dòng) — Chạy trên `push` & `pull_request` vào `main`:
-   - `frontend-ci`: Node 22 → `npm ci || npm install` → `npx tsc --noEmit` → `npm run lint` → `npm run build`.
+   - `frontend-ci`: Node 22 (cache theo `frontend/package-lock.json`) → `npm ci || npm install` → `npx tsc --noEmit` → `npm run lint` → `npm run build`.
    - `backend-ci`: Python 3.12 → `pip install -e ".[dev]"` → `ruff check .` → `pytest` → `alembic heads`.
-2. **`.github/workflows/deploy.yml`** (`113` dòng) — Chạy trên `push` vào `main` và `workflow_dispatch`:
+2. **`.github/workflows/deploy.yml`** (`114` dòng) — Chỉ kích hoạt trên **release tags `v*`** và **`workflow_dispatch`** *(đã khóa không tự deploy trên push thường vào `main`)*:
    - `build-and-push`: Build Docker images `backend` & `frontend`, push lên GHCR (`ghcr.io/<repo>/{backend,frontend}:<sha>` & `:latest`).
    - `deploy-hetzner`: Kiểm tra `HETZNER_HOST`, `HETZNER_USER`, `HETZNER_SSH_KEY` (tự động bỏ qua an toàn nếu chưa cấu hình), chạy `alembic upgrade head`, `bootstrap_admin`, rolling update và tự động `rollback_release.sh` nếu `/api/v1/health` lỗi.
 
@@ -72,8 +73,7 @@ Repository hiện có 2 workflow tại `.github/workflows/`:
 
 ## 5. Kết luận
 
-- **An toàn mã nguồn & bí mật:** **ĐẠT** — 0 file `.env` thật, 0 secret bị rò rỉ trong lịch sử theo dõi, nhánh `main` đồng bộ sạch tại `ecd871a`.
-- **Hành động ưu tiên khuyến nghị trước khi cấu hình Hetzner Secrets Production:**
-  1. Sửa **GH-01** trong `.github/workflows/deploy.yml` (chặn tự động deploy Production khi đẩy commit thường lên `main`).
-  2. Gắn tag release **`v2.0.0-rc2`** làm mốc Staging chính thức.
-  3. Kiểm tra tab **Actions** trên trình duyệt GitHub (`https://github.com/kevinad2611/careeros_ai/actions`) để xác nhận lần chạy `CI` của commit `ecd871a` đều xanh cả 2 job `Frontend` và `Backend`.
+- **An toàn mã nguồn, bí mật & CI/CD:** **ĐẠT** — `0` file `.env` thật, `0` secret bị rò rỉ, đã xử lý xong **GH-01**, **GH-02**, **GH-04**, **GH-05**, nhánh `main` đồng bộ sạch tại `52e3af0` và đã gắn tag release **`v2.0.0-rc2`**.
+- **Việc kiểm tra thủ công còn lại trên giao diện web GitHub:**
+  1. Bật **Branch Protection** cho nhánh `main` (yêu cầu `CI` PASS trước khi merge) và **Required Reviewers** cho Environment `production` trong GitHub Repository Settings.
+  2. Kiểm tra tab **Actions** (`https://github.com/kevinad2611/careeros_ai/actions`) để xác nhận lần chạy `CI` của `52e3af0` và lượt build Docker của tag `v2.0.0-rc2` đều xanh.

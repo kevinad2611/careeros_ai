@@ -106,6 +106,11 @@ class Settings(BaseSettings):
     sentry_dsn: str = ""
     prometheus_enabled: bool = True
 
+    # Database Backup & Disaster Recovery Vault (Zero-Plaintext Secret Hygiene)
+    backup_vault_dir: str = ""
+    backup_encryption_key: str = ""
+    backup_r2_prefix: str = "db-backups"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

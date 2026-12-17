@@ -8,6 +8,7 @@ import {
   CheckSquare,
   Cpu,
   CreditCard,
+  Database,
   DollarSign,
   FileSearch,
   Flag,
@@ -144,6 +145,12 @@ export function AdminShell({ children }: AdminShellProps) {
       href: "/admin/configs",
       label: t.nav.configs,
       icon: Sliders,
+      required: "configs:read",
+    },
+    {
+      href: "/admin/backups",
+      label: locale === "vi" ? "Sao lưu & Khôi phục DB" : "DB Backup & Restore",
+      icon: Database,
       required: "configs:read",
     },
     {

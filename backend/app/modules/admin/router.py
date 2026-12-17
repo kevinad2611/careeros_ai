@@ -8,6 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.exceptions import AppException, build_success_envelope
 from app.core.security import AuthenticatedUser, get_current_user
+from app.modules.admin.backup_schemas import (
+    BackupPolicyUpdateRequest,
+    PruneBackupsRequest,
+    RestoreRequest,
+    RunBackupRequest,
+)
+from app.modules.admin.backup_service import DatabaseBackupService
 from app.modules.admin.rbac import (
     AdminContext,
     require_permission,
@@ -318,3 +325,79 @@ async def export_admin_revenue_csv(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/backups/overview")
+async def get_admin_backups_overview(
+    request: Request,
+    _ctx: Annotated[AdminContext, Depends(require_permission("configs:read"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Return database backup policy, archives, retention window, and storage security."""
+    overview = await DatabaseBackupService.get_overview(db)
+    return build_success_envelope(overview.model_dump(mode="json"), request.state.request_id)
+
+
+@router.put("/backups/policy")
+async def update_admin_backups_policy(
+    request: Request,
+    payload: BackupPolicyUpdateRequest,
+    ctx: Annotated[AdminContext, Depends(require_permission("configs:write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Update versioned database backup schedule (23:55 daily, day 1 master, 2-month retention)."""
+    policy, version = await DatabaseBackupService.update_policy(
+        db, payload=payload, actor_id=ctx.user_id
+    )
+    return build_success_envelope(
+        {"policy": policy.model_dump(mode="json"), "policy_version": version},
+        request.state.request_id,
+    )
+
+
+@router.post("/backups/run")
+async def trigger_admin_database_backup(
+    request: Request,
+    payload: RunBackupRequest,
+    ctx: Annotated[AdminContext, Depends(require_permission("configs:write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Trigger an encrypted Master Backup or Daily Incremental Delta Backup immediately."""
+    artifact = await DatabaseBackupService.run_backup(
+        db, payload=payload, actor_id=ctx.user_id
+    )
+    return build_success_envelope(artifact.model_dump(mode="json"), request.state.request_id)
+
+
+@router.post("/backups/prune")
+async def prune_admin_database_backups(
+    request: Request,
+    payload: PruneBackupsRequest,
+    ctx: Annotated[AdminContext, Depends(require_permission("configs:write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Delete monthly backup buckets older than the configured 2-month rolling retention window."""
+    result = await DatabaseBackupService.prune_old_backups(
+        db, payload=payload, actor_id=ctx.user_id
+    )
+    return build_success_envelope(result.model_dump(mode="json"), request.state.request_id)
+
+
+@router.post("/backups/restore")
+async def restore_admin_database_step_by_step(
+    request: Request,
+    payload: RestoreRequest,
+    ctx: Annotated[AdminContext, Depends(require_permission("configs:write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Execute strict Step-by-Step Restore (Step 1: Master -> Step 2: Daily Deltas)."""
+    if payload.mode == "live_replace" and "super_admin" not in ctx.roles:
+        raise AppException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            error_code="SUPER_ADMIN_REQUIRED_FOR_LIVE_RESTORE",
+            message="Chỉ Super Admin mới có quyền khôi phục ghi đè trực tiếp vào cơ sở dữ liệu.",
+        )
+    result = await DatabaseBackupService.restore_step_by_step(
+        db, payload=payload, actor_id=ctx.user_id
+    )
+    return build_success_envelope(result.model_dump(mode="json"), request.state.request_id)
