@@ -9,6 +9,7 @@ from app.core.exceptions import build_success_envelope
 from app.core.security import AuthenticatedUser, get_current_user
 from app.modules.admin.rbac import AdminContext, require_permission
 from app.modules.auth.service import AuthService
+from app.modules.career_domain.context_service import CareerContextService
 from app.modules.career_domain.governance_service import CareerGovernanceService
 from app.modules.career_domain.path_service import CareerPathService
 from app.modules.career_domain.schemas import (
@@ -82,6 +83,18 @@ async def list_job_levels(
         [lvl.model_dump(mode="json") for lvl in levels],
         request.state.request_id,
     )
+
+
+@router.get("/career-domain/me/context")
+async def get_my_unified_career_context(
+    request: Request,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    """Single Source of Truth: unified user career context across all 9 app modules."""
+    user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
+    ctx = await CareerContextService.get_user_career_context(db, user)
+    return build_success_envelope(ctx.model_dump(mode="json"), request.state.request_id)
 
 
 @router.put("/career-domain/me/position")

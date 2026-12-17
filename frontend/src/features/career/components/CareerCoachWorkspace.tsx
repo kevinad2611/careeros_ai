@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCareerContextQuery } from "@/features/career-context/hooks";
 import { CareerTaxonomySelector } from "@/features/profile/components/CareerTaxonomySelector";
 import { useUserProfileQuery } from "@/features/profile/hooks/use-profile";
 import { getTaxonomyBreadcrumb } from "@/features/profile/taxonomy";
@@ -43,6 +44,7 @@ export function CareerCoachWorkspace() {
   const outLang = getCommonDict(locale).outputLanguage;
 
   const profileQuery = useUserProfileQuery();
+  const careerCtxQuery = useCareerContextQuery();
   const subQuery = useSubscriptionStatusQuery();
   const careerQuery = useLatestCareerQuery();
   const roadmapMutation = useGenerateRoadmapMutation();
@@ -214,6 +216,45 @@ export function CareerCoachWorkspace() {
               </div>
             </div>
           </form>
+
+          {careerCtxQuery.data && careerCtxQuery.data.career_path_suggestions.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-primary">
+                {isVi ? "Lộ trình từ Nghề L4 của bạn:" : "Your L4 Occupation paths:"}
+              </span>
+              {careerCtxQuery.data.career_path_suggestions.map((path, idx) => (
+                <button
+                  key={`${path.from_label}-${path.to_label}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setCurrentRole(path.from_label);
+                    setTargetRole(path.to_label);
+                  }}
+                  className="rounded-full border border-primary/40 bg-primary/5 px-3 py-1 text-xs font-medium text-primary hover:bg-primary/10"
+                >
+                  {path.from_label} → {path.to_label} ({path.min_months}T)
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {careerCtxQuery.data && careerCtxQuery.data.regulatory_rules.length > 0 ? (
+            <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+              <p className="font-semibold">
+                {isVi
+                  ? "Điều kiện hành nghề / Chứng chỉ pháp lý theo Nghề L4:"
+                  : "Regulatory & Licensing Requirements for your Occupation:"}
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {careerCtxQuery.data.regulatory_rules.map((r) => (
+                  <li key={r.rule_code}>
+                    <strong>{isVi ? r.title_vi : r.title_en}</strong> — {r.authority} (
+                    {r.verification_status})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-text-muted">

@@ -19,7 +19,7 @@
 | **Tổng số file đang theo dõi** | **679 files** |
 | **Release Tags** | **1 tag:** `v2.0.0-rc2` (`origin/v2.0.0-rc2`) |
 | **Working Tree** | **Sạch 100%** (`0` file modified / untracked; `Screenshot *.png` đã được thêm vào `.gitignore`) |
-| **Bản đồ mã nguồn (Graphify)** | **6,796 nodes · 18,835 edges · 286 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.html`, `graph.json`) |
+| **Bản đồ mã nguồn (Graphify)** | **6,841 nodes · 19,021 edges · 290 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.html`, `graph.json`) |
 | **Truy vấn GitHub REST API / `gh` CLI** | Máy local chưa cài `gh` CLI; gọi API không xác thực trả về `403 Forbidden` (do giới hạn rate-limit/quyền riêng tư) → **chưa truy xuất trực tiếp lịch sử chạy Actions trên web GitHub**, toàn bộ phân tích CI/CD dưới đây dựa trên mã nguồn workflow thực tế. |
 
 ### 10 Commit gần nhất trên `main`

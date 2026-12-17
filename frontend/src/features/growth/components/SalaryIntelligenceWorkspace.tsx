@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useCareerContextQuery } from "@/features/career-context/hooks";
 import { useUserProfileQuery } from "@/features/profile/hooks/use-profile";
 import { useSubscriptionStatusQuery } from "@/features/subscription/hooks/use-subscription";
 import { ApiClientError } from "@/lib/api-client";
@@ -29,6 +30,7 @@ function formatMillionsVnd(amount: number, isVi: boolean): string {
 export function SalaryIntelligenceWorkspace() {
   const { locale, isVi } = useI18n();
   const profileQuery = useUserProfileQuery();
+  const careerCtxQuery = useCareerContextQuery();
   const subQuery = useSubscriptionStatusQuery();
   const reportsQuery = useSalaryReportsQuery();
   const analyzeMutation = useAnalyzeSalaryMutation();
@@ -54,10 +56,25 @@ export function SalaryIntelligenceWorkspace() {
     if (!roleTitle && profileQuery.data?.target_role) {
       setRoleTitle(profileQuery.data.target_role);
     }
-    if (profileQuery.data?.location) {
-      setLocation(profileQuery.data.location);
-    }
   }, [profileQuery.data, roleTitle]);
+
+  useEffect(() => {
+    const ctx = careerCtxQuery.data;
+    if (!ctx) return;
+    if (ctx.normalized_market_region) {
+      setLocation(ctx.normalized_market_region);
+    }
+    const lvl = ctx.job_level_code;
+    if (
+      lvl === "junior" ||
+      lvl === "mid" ||
+      lvl === "senior" ||
+      lvl === "manager" ||
+      lvl === "director"
+    ) {
+      setSeniority(lvl);
+    }
+  }, [careerCtxQuery.data]);
 
   const activeReport =
     reportsQuery.data?.find((r) => r.report_id === selectedId) ??
@@ -119,6 +136,43 @@ export function SalaryIntelligenceWorkspace() {
           remaining={subQuery.data.ai_quota_remaining}
           limit={subQuery.data.ai_quota_limit}
         />
+      ) : null}
+
+      {careerCtxQuery.data && careerCtxQuery.data.salary_benchmarks.length > 0 ? (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm text-primary">
+              <DollarSign className="h-4 w-4" />
+              {isVi
+                ? "Khung lương tham chiếu có nguồn dẫn theo Nghề nghiệp (Sourced Benchmarks)"
+                : "Sourced Market Salary Benchmarks for Your Occupation"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {careerCtxQuery.data.salary_benchmarks.map((b, idx) => (
+              <div
+                key={`${b.role_title}-${b.level}-${idx}`}
+                className="rounded-lg border border-border bg-surface p-3 text-xs"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-foreground">{b.role_title}</span>
+                  <Badge variant="outline" className="text-[10px]">
+                    {b.level}
+                  </Badge>
+                </div>
+                <p className="mt-1.5 font-mono text-sm font-bold text-primary">
+                  {formatMillionsVnd(b.p25_vnd, isVi)} – {formatMillionsVnd(b.p75_vnd, isVi)}
+                </p>
+                <p className="mt-1 text-[11px] text-text-secondary">
+                  Median: {formatMillionsVnd(b.p50_vnd, isVi)} · {b.location}
+                </p>
+                <p className="mt-1 text-[10px] text-text-muted">
+                  {b.source_name ?? "CareerOS Market Index"} · {b.verification_status}
+                </p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       ) : null}
 
       {subQuery.data && !canSalary ? (

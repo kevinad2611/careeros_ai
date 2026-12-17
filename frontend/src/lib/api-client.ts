@@ -93,12 +93,40 @@ async function executeFetch(
   });
 }
 
+function isTokenExpiredOrMissing(token: string | null | undefined): boolean {
+  if (!token) return true;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3 || !parts[1]) return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(base64)) as { exp?: number };
+    if (typeof payload.exp !== "number") return false;
+    return payload.exp * 1000 <= Date.now() + 15_000;
+  } catch {
+    return false;
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions<T> = {},
 ): Promise<ApiResponse<T>> {
   const { body, accessToken, schema, skipAuthRefresh = false, headers, ...rest } = options;
-  const tokenToUse = accessToken ?? getAccessToken();
+  let tokenToUse = accessToken ?? getAccessToken();
+
+  // Proactive single-flight refresh prevents N parallel 401 console errors on expired tokens
+  if (
+    !accessToken &&
+    !skipAuthRefresh &&
+    !path.startsWith("/auth/") &&
+    typeof window !== "undefined" &&
+    isTokenExpiredOrMissing(tokenToUse)
+  ) {
+    const refreshed = await tryRefreshAccessToken();
+    if (refreshed) {
+      tokenToUse = refreshed;
+    }
+  }
 
   let response = await executeFetch(path, {
     body,

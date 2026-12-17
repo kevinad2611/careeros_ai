@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useCareerContextQuery } from "@/features/career-context/hooks";
 import { useUserProfileQuery } from "@/features/profile/hooks/use-profile";
 import { useSubscriptionStatusQuery } from "@/features/subscription/hooks/use-subscription";
 import { ApiClientError } from "@/lib/api-client";
@@ -24,6 +25,7 @@ import {
 export function LearningEngineWorkspace() {
   const { locale, isVi } = useI18n();
   const profileQuery = useUserProfileQuery();
+  const careerCtxQuery = useCareerContextQuery();
   const subQuery = useSubscriptionStatusQuery();
   const plansQuery = useLearningPlansQuery();
   const generateMutation = useGenerateLearningMutation();
@@ -90,18 +92,75 @@ export function LearningEngineWorkspace() {
         />
       ) : null}
 
+      {careerCtxQuery.data ? (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardContent className="grid gap-4 p-4 md:grid-cols-3 text-xs">
+            <div>
+              <p className="font-semibold text-primary">
+                {isVi ? "Đối tác đào tạo phù hợp ngành" : "Industry-Aligned Learning Partners"}
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {careerCtxQuery.data.learning_partners.map((partner) => (
+                  <Badge key={partner} variant="outline" className="bg-surface text-[11px]">
+                    {partner}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="font-semibold text-foreground">
+                {isVi ? "Kỹ năng cần bù đắp (từ Lộ trình)" : "Priority Skill Gaps (from Roadmap)"}
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {careerCtxQuery.data.skill_gaps.length > 0 ? (
+                  careerCtxQuery.data.skill_gaps.slice(0, 6).map((gap) => (
+                    <Badge key={gap.skill_name} variant="warning" className="text-[11px]">
+                      {gap.skill_name}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-text-secondary">
+                    {isVi
+                      ? "Chưa có phân tích Skill Gap — hãy tạo Lộ trình ở mục Cố vấn Sự nghiệp."
+                      : "No skill gaps yet — generate a Career Roadmap first."}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div>
+              <p className="font-semibold text-foreground">
+                {isVi ? "Chứng chỉ bạn đã có (tránh gợi ý trùng)" : "Your Existing Certifications"}
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {careerCtxQuery.data.existing_certifications.length > 0 ? (
+                  careerCtxQuery.data.existing_certifications.slice(0, 5).map((cert) => (
+                    <Badge key={cert} variant="success" className="text-[11px]">
+                      {cert}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-text-secondary">
+                    {isVi ? "Chưa khai báo chứng chỉ trong Hồ sơ." : "No certifications listed yet."}
+                  </span>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {subQuery.data && !canLearning ? (
         <TierFeatureGateCard
           requiredTier="monthly_premium"
           title={
             isVi
-              ? "Mở khóa Động cơ Gợi ý Khóa học & Chứng chỉ (7 Đối tác chuẩn ngành)"
-              : "Unlock Curated Learning & Certification Recommendations"
+              ? "Mở khóa Động cơ Gợi ý Khóa học & Chứng chỉ theo Nghề nghiệp"
+              : "Unlock Occupation-Aligned Learning & Certification Recommendations"
           }
           description={
             isVi
-              ? "Tính năng gợi ý khóa học, chứng chỉ và dự án thực hành từ Microsoft Learn, Coursera, Udemy, AWS Skill Builder, Google, DataCamp & Pluralsight dành riêng cho Gói Premium Tháng (99k) và Professional (299k)."
-              : "Curated courses, official certifications, and capstone projects from Microsoft Learn, Coursera, Udemy, AWS Skill Builder, Google, DataCamp & Pluralsight are unlocked on Monthly Premium (99k) and Professional (299k)."
+              ? `Tính năng gợi ý khóa học, chứng chỉ và dự án thực hành từ ${(careerCtxQuery.data?.learning_partners ?? ["Coursera", "LinkedIn Learning", "Udemy"]).join(", ")} dành riêng cho Gói Premium Tháng (99k) và Professional (299k).`
+              : `Curated courses, official certifications, and capstone projects from ${(careerCtxQuery.data?.learning_partners ?? ["Coursera", "LinkedIn Learning", "Udemy"]).join(", ")} are unlocked on Monthly Premium (99k) and Professional (299k).`
           }
         />
       ) : null}

@@ -227,6 +227,8 @@ class ProfileService:
             industry_group_code=profile.industry_group_code,
             industry_sector_code=profile.industry_sector_code,
             specialization_code=profile.specialization_code,
+            career_goal_intent=profile.career_goal_intent,
+            primary_occupation_id=profile.primary_occupation_id,
             experiences=experiences,
             educations=educations,
             skills=skills,
@@ -354,6 +356,10 @@ class ProfileService:
         profile.industry_group_code = payload.industry_group_code
         profile.industry_sector_code = payload.industry_sector_code
         profile.specialization_code = payload.specialization_code
+        if payload.career_goal_intent is not None:
+            profile.career_goal_intent = payload.career_goal_intent
+        if payload.primary_occupation_id is not None:
+            profile.primary_occupation_id = payload.primary_occupation_id
 
         # Replace experiences, educations, certifications atomically for current user
         await db.execute(delete(Experience).where(Experience.user_id == user.id))

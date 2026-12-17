@@ -105,6 +105,8 @@ export const profileFormSchema = z.object({
   industry_group_code: z.string().max(64).nullable().optional(),
   industry_sector_code: z.string().max(64).nullable().optional(),
   specialization_code: z.string().max(64).nullable().optional(),
+  career_goal_intent: z.string().max(32).nullable().optional(),
+  primary_occupation_id: z.string().nullable().optional(),
   experiences: z.array(experienceItemSchema).max(30),
   educations: z.array(educationItemSchema).max(15),
   skills: z.array(skillItemSchema).max(80),

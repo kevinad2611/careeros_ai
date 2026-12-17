@@ -15,6 +15,7 @@ import { QuotaBanner } from "@/components/shared/QuotaBanner";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CareerContextBar } from "@/features/career-context/CareerContextBar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLatestCareerQuery } from "@/features/career/hooks/use-career";
@@ -160,6 +161,8 @@ export function CareerDashboard() {
           </Link>
         </Button>
       </div>
+
+      <CareerContextBar highlightDrift="all" />
 
       {sub ? (
         <QuotaBanner

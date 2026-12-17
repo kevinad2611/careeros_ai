@@ -13,16 +13,16 @@
 | Hạng mục | Lệnh / Công cụ kiểm chứng | Kết quả thực tế |
 |---|---|---|
 | **Alembic Current & Check** | `alembic current` & `alembic check` | **`021_career_governance_reviews (head)`** · `No new upgrade operations detected.` (**67/67 bảng nghiệp vụ khớp ORM — 0 Schema Drift**) |
-| **Live OpenAPI Contract** | `app.openapi()` introspection | **135 API operations / 121 paths** (+16 Cross-Industry v2.0 + 4 Dynamic Payment Gateways + 5 DB Backup/Restore trên `/api/v1`, **0 breaking changes**) |
+| **Live OpenAPI Contract** | `app.openapi()` introspection | **136 API operations / 122 paths** (+16 Cross-Industry v2.0 + 4 Dynamic Payment Gateways + 5 DB Backup/Restore + 1 Unified Career Context `/career-domain/me/context`, **0 breaking changes**) |
 | **Backend Lint** | `ruff check .` | **PASSED (0 lỗi)** |
-| **Backend Unit & Regression** | `pytest -q` | **158/158 PASSED (`31.06s`)** *(gồm 10 test Waves 1–3 + 5 test payOS/SePay + 4 test Backup/Restore/Retention/Celery, 0 lỗi hồi quy)* |
+| **Backend Unit & Regression** | `pytest -q` | **161/161 PASSED (`31.88s`)** *(gồm 10 test Waves 1–3 + 5 test payOS/SePay + 4 test Backup/Restore + 3 test Unified Career Context, 0 lỗi hồi quy)* |
 | **Live PostgreSQL DR Drill (`B3`)** | `DatabaseBackupService` (Master + Daily Delta + Prune 2M + `verify_isolated` Restore) | **PASSED (LIVE DB)** — Master `master_2026-12-17_070452` + Daily `daily_2026-12-17_070504` (AES-256-GCM + SHA-256), Prune 2 tháng PASS, Step-by-Step Restore **RTO = `69.62s`** (khớp **68/68 bảng, 474/474 dòng**, mục tiêu RTO ≤ 4 giờ) |
 | **Live payOS API Verification (`Gateway #37246`)** | `PayOSGatewayAdapter.create_payment_link_async` + `/v2/payment-requests/{id}/cancel` | **PASSED (LIVE API)** — `CONFIG_READY: True`, `MISSING_KEYS: []`, tạo link thanh toán & VietQR thật thành công (`PAYMENT_LINK_ID: 27c785b259ec46e69aafe13067d8d5ae`, `BANK_BIN: 970422`, TK `*********2072`, `HAS_CHECKOUT_URL: True`, `HAS_QR_PAYLOAD: True`) và hủy sạch (`HTTP 200`, `CODE: 00`) |
 | **Frontend Typecheck & Lint** | `npx tsc --noEmit` & `npm run lint` | **PASSED (0 lỗi)** |
 | **Frontend Production Build** | `npm run build` | **PASSED (36/36 trang tĩnh)** *(gồm 15 trang `/admin/*`: mới thêm `/admin/occupations`, `/admin/career-paths`, `/admin/career-reviews`, `/admin/payment-gateways`, `/admin/backups` và `/billing` động)* |
 | **Live Local Servers** | `uvicorn :8000` & `next start :3000` | **PASSED** — `/api/v1/health` (`200`), `/api/v1/billing/gateways` (`200`, `payos` enabled/primary/ready), `/billing` (`200`), `/admin/payment-gateways` (`200`) |
 | **Playwright Live E2E (Chrome)** | `npm run test:e2e` (`bilingual.spec.ts`) | **4/4 PASSED (`4.1s`)** — 0 console errors, 0 trộn chữ Việt trong EN, 8 route bảo vệ redirect sạch, `/register` 4 mục tiêu hiển thị gọn tại mobile `375px` (0 horizontal overflow) |
-| **Graphify Codebase Map** | `graphify update . --force` | **6,796 nodes · 18,835 edges · 286 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.json`, `graph.html`) |
+| **Graphify Codebase Map** | `graphify update . --force` | **6,841 nodes · 19,021 edges · 290 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.json`, `graph.html`) |
 
 ---
 
@@ -55,5 +55,5 @@ alembic downgrade 018_taxonomy_master_data
 
 | Môi trường | Quyết định | Lý do & Điều kiện mở khóa |
 |---|---|---|
-| **STAGING (`v2.0.0-rc2`)** | **GO (ĐỦ ĐIỀU KIỆN)** | `158/158` pytest PASS, `36/36` Next.js build PASS, `4/4` Playwright live E2E PASS, **Live payOS API (`Gateway #37246`) PASS**, **Live DB Backup/Restore DR (`B3`) PASS (RTO `69.62s`, 68/68 bảng, 474/474 dòng)**, `0` Schema Drift (`021`). |
+| **STAGING (`v2.0.0-rc2`)** | **GO (ĐỦ ĐIỀU KIỆN)** | `161/161` pytest PASS, `36/36` Next.js build PASS, `4/4` Playwright live E2E PASS, **Unified Career Context đồng bộ 9/9 màn hình + sửa 401 refresh mutex**, **Live payOS API (`Gateway #37246`) PASS**, **Live DB Backup/Restore DR (`B3`) PASS (RTO `69.62s`, 68/68 bảng, 474/474 dòng)**, `0` Schema Drift (`021`). |
 | **PRODUCTION (COMMERCIAL GO-LIVE)** | **SẴN SÀNG TRIỂN KHAI (CÒN 1 BƯỚC VẬN HÀNH TRÊN VPS THẬT)** | Đã hoàn tất cả phần mềm lẫn diễn tập **Backup/Restore DR (`B3`, RTO `69.62s`)** và **Live payOS API (`Gateway #37246`)**. Chỉ còn 1 bước cuối khi lên VPS Production: nạp `.env.production` (gồm `PAYOS_*`, `BACKUP_ENCRYPTION_KEY`, `R2_*`) + đăng ký HTTPS Webhook URL (`https://<domain>/api/v1/billing/webhooks/payos`) trên `my.payos.vn` và kiểm chứng 1 giao dịch callback thật `2.000–49.000 VNĐ`. |

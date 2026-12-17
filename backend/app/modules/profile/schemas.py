@@ -130,6 +130,8 @@ class ProfileUpdateRequest(BaseModel):
     industry_group_code: str | None = Field(default=None, max_length=64)
     industry_sector_code: str | None = Field(default=None, max_length=64)
     specialization_code: str | None = Field(default=None, max_length=64)
+    career_goal_intent: str | None = Field(default=None, max_length=32)
+    primary_occupation_id: uuid.UUID | None = None
     experiences: list[ExperienceItem] = Field(default_factory=list, max_length=30)
     educations: list[EducationItem] = Field(default_factory=list, max_length=15)
     skills: list[SkillItem] = Field(default_factory=list, max_length=80)
@@ -179,6 +181,8 @@ class ProfileResponse(BaseModel):
     industry_group_code: str | None = None
     industry_sector_code: str | None = None
     specialization_code: str | None = None
+    career_goal_intent: str | None = None
+    primary_occupation_id: uuid.UUID | None = None
     experiences: list[ExperienceItem] = Field(default_factory=list)
     educations: list[EducationItem] = Field(default_factory=list)
     skills: list[SkillItem] = Field(default_factory=list)

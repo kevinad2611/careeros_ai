@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useCareerContextQuery } from "@/features/career-context/hooks";
 import { useUserProfileQuery } from "@/features/profile/hooks/use-profile";
 import { useSubscriptionStatusQuery } from "@/features/subscription/hooks/use-subscription";
 import { ApiClientError } from "@/lib/api-client";
@@ -59,6 +60,7 @@ interface SpeechRecognitionLike {
 export function InterviewCoachWorkspace() {
   const { locale, isVi } = useI18n();
   const profileQuery = useUserProfileQuery();
+  const careerCtxQuery = useCareerContextQuery();
   const subQuery = useSubscriptionStatusQuery();
   const sessionsQuery = useInterviewSessionsQuery();
   const createMutation = useCreateInterviewMutation();
@@ -91,6 +93,18 @@ export function InterviewCoachWorkspace() {
       setTargetRole(profileQuery.data.target_role);
     }
   }, [profileQuery.data, targetRole]);
+
+  useEffect(() => {
+    const inferred = careerCtxQuery.data?.inferred_interview_level;
+    if (
+      inferred === "junior" ||
+      inferred === "mid" ||
+      inferred === "senior" ||
+      inferred === "manager"
+    ) {
+      setDifficulty(inferred);
+    }
+  }, [careerCtxQuery.data?.inferred_interview_level]);
 
   useEffect(() => {
     const first = sessionsQuery.data?.[0];
