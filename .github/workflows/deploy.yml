@@ -8,14 +8,30 @@ on:
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
 
 jobs:
+  # Gate 1: Release tag alone NEVER proves CI passed — run full CI + DB + Security gate first
+  verify-release-gate:
+    name: Gate 1 — Mandatory CI, DB & Security Verification
+    uses: ./.github/workflows/ci.yml
+
+  # Gate 2: Build immutable Docker images, scan with Trivy, output immutable @sha256 digests
   build-and-push:
-    name: Build & Push Docker Images
+    name: Gate 2 — Build, Scan & Push Immutable Images
+    needs: [verify-release-gate]
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
     outputs:
       ghcr_repo: ${{ steps.repo.outputs.ghcr_repo }}
+      backend_digest: ${{ steps.build_backend.outputs.digest }}
+      frontend_digest: ${{ steps.build_frontend.outputs.digest }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,7 +41,6 @@ jobs:
         run: |
           REPO_LC="$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
           echo "ghcr_repo=${REPO_LC}" >> "${GITHUB_OUTPUT}"
-          echo "Normalized GHCR repo: ${REPO_LC}"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -38,6 +53,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push backend image
+        id: build_backend
         uses: docker/build-push-action@v6
         with:
           context: ./backend
@@ -46,9 +62,9 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
           tags: |
             ghcr.io/${{ steps.repo.outputs.ghcr_repo }}/backend:${{ github.sha }}
-            ghcr.io/${{ steps.repo.outputs.ghcr_repo }}/backend:latest
 
       - name: Build and push frontend image
+        id: build_frontend
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
@@ -61,15 +77,79 @@ jobs:
             NEXT_PUBLIC_SENTRY_DSN=${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
           tags: |
             ghcr.io/${{ steps.repo.outputs.ghcr_repo }}/frontend:${{ github.sha }}
-            ghcr.io/${{ steps.repo.outputs.ghcr_repo }}/frontend:latest
 
-  deploy-hetzner:
-    name: Rolling Deploy to Hetzner VPS
-    needs: build-and-push
+      - name: Trivy container vulnerability scan (backend)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ steps.repo.outputs.ghcr_repo }}/backend@${{ steps.build_backend.outputs.digest }}
+          format: table
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+
+      - name: Trivy container vulnerability scan (frontend)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ steps.repo.outputs.ghcr_repo }}/frontend@${{ steps.build_frontend.outputs.digest }}
+          format: table
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+
+  # Gate 3: Optional Staging Deploy & Smoke Verification before Production approval
+  deploy-staging:
+    name: Gate 3 — Staging Deploy & Smoke Test
+    needs: [build-and-push]
     runs-on: ubuntu-latest
-    environment: production
+    timeout-minutes: 15
+    environment: staging
+    permissions:
+      contents: read
     steps:
-      - name: Check Hetzner SSH secrets
+      - name: Check Staging SSH secrets
+        id: check-staging
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          if [[ -n "${STAGING_HOST}" && -n "${STAGING_USER}" && -n "${STAGING_SSH_KEY}" ]]; then
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::Staging SSH secrets not configured; skipping automated Staging deploy."
+          fi
+
+      - name: Deploy immutable digests to Staging & run health smoke test
+        if: steps.check-staging.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /opt/careeros-staging
+            export GHCR_REPO="${{ needs.build-and-push.outputs.ghcr_repo }}"
+            export BACKEND_IMAGE="ghcr.io/${GHCR_REPO}/backend@${{ needs.build-and-push.outputs.backend_digest }}"
+            export FRONTEND_IMAGE="ghcr.io/${GHCR_REPO}/frontend@${{ needs.build-and-push.outputs.frontend_digest }}"
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            docker pull "${BACKEND_IMAGE}"
+            docker pull "${FRONTEND_IMAGE}"
+            docker compose -f infra/docker-compose.prod.yml up -d --no-deps backend celery_worker frontend
+            sleep 5
+            curl -fsS http://127.0.0.1/api/v1/health > /dev/null
+            echo "[OK] Staging smoke test passed for ${{ github.sha }}"
+
+  # Gate 4: Production Deployment (requires GitHub Environment 'production' manual approval)
+  deploy-hetzner:
+    name: Gate 4 — Production Deploy (Approved Immutable Digest)
+    needs: [build-and-push, deploy-staging]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Check Hetzner Production SSH secrets
         id: check-secrets
         env:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
@@ -80,10 +160,10 @@ jobs:
             echo "configured=true" >> "${GITHUB_OUTPUT}"
           else
             echo "configured=false" >> "${GITHUB_OUTPUT}"
-            echo "::notice::Skipping Hetzner VPS SSH deploy because HETZNER_HOST / HETZNER_USER / HETZNER_SSH_KEY secrets are not configured yet."
+            echo "::notice::Skipping Production SSH deploy because HETZNER_HOST / HETZNER_USER / HETZNER_SSH_KEY secrets are not configured."
           fi
 
-      - name: SSH Deploy with Auto-Rollback
+      - name: SSH Deploy Immutable Digests with App-Only Auto-Rollback
         if: steps.check-secrets.outputs.configured == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -93,22 +173,33 @@ jobs:
           script: |
             set -euo pipefail
             cd /opt/careeros
-            PREV_TAG="$(cat .current_image_tag 2>/dev/null || echo 'latest')"
+            PREV_TAG="$(cat .current_image_tag 2>/dev/null || echo '')"
             export GHCR_REPO="${{ needs.build-and-push.outputs.ghcr_repo }}"
             export IMAGE_TAG="${{ github.sha }}"
+            export BACKEND_DIGEST="${{ needs.build-and-push.outputs.backend_digest }}"
+            export FRONTEND_DIGEST="${{ needs.build-and-push.outputs.frontend_digest }}"
 
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-            docker compose -f infra/docker-compose.prod.yml pull backend frontend celery_worker
+            docker pull "ghcr.io/${GHCR_REPO}/backend@${BACKEND_DIGEST}"
+            docker pull "ghcr.io/${GHCR_REPO}/frontend@${FRONTEND_DIGEST}"
+
+            # Mandatory pre-migration backup before applying schema changes
+            bash infra/scripts/backup_db.sh
+
             docker compose -f infra/docker-compose.prod.yml run --rm backend alembic upgrade head
             docker compose -f infra/docker-compose.prod.yml run --rm backend python -m app.modules.admin.bootstrap_admin
             docker compose -f infra/docker-compose.prod.yml up -d --no-deps backend celery_worker frontend
 
             sleep 5
             if ! curl -fsS http://127.0.0.1/api/v1/health > /dev/null; then
-              echo "[ERROR] Healthcheck failed — rolling back to ${PREV_TAG}"
-              bash infra/scripts/rollback_release.sh "${PREV_TAG}"
+              echo "[ERROR] Healthcheck failed — rolling back APPLICATION ONLY (never auto-downgrading DB)"
+              if [[ -n "${PREV_TAG}" ]]; then
+                bash infra/scripts/rollback_release.sh "${PREV_TAG}"
+              fi
               exit 1
             fi
 
             echo "${IMAGE_TAG}" > .current_image_tag
-            echo "[OK] Production deployed successfully at ${IMAGE_TAG}"
+            echo "${BACKEND_DIGEST}" > .current_backend_digest
+            echo "${FRONTEND_DIGEST}" > .current_frontend_digest
+            echo "[OK] Production deployed at ${IMAGE_TAG} (backend=${BACKEND_DIGEST})"
