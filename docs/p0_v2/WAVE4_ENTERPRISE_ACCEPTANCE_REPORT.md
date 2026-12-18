@@ -1,8 +1,8 @@
 # WAVE 4 — ENTERPRISE ACCEPTANCE & GO/NO-GO REPORT (CROSS-INDUSTRY v2.0 + DYNAMIC PAYMENT GATEWAYS)
 
 **Dự án:** CareerOS AI — Enterprise Cross-Industry Transformation v2.0 & Dynamic Payment Control Panel  
-**Ngày nghiệm thu cập nhật:** 2026-12-17  
-**Commit tham chiếu:** `2338d43` (nhánh `main`)  
+**Ngày nghiệm thu cập nhật:** 2026-12-18  
+**Commit tham chiếu:** `0f1d3f1` → bản cập nhật mới nhất (nhánh `main`)  
 **Phạm vi:** P0 (Audit) + Wave 1 (Foundation & Core UX) + Wave 2 (Career Intelligence) + Wave 3 (Governance & Sourced Salary) + Wave 4 (Enterprise Acceptance) + **Dynamic Payment Gateways (`payOS` Primary P0, `SePay` Backup P1, `Vietcombank` Fallback P2, `/admin/payment-gateways` & Dynamic `/billing`)**  
 **Chuỗi Migration đã xác minh:** `018_taxonomy_master_data` → `019_career_occupations_core` → `020_career_paths_competencies` → `021_career_governance_reviews` *(Multi-Org Foundation dời sang `022_organization_foundation` sau Gate 3/4)*
 
@@ -22,7 +22,8 @@
 | **Frontend Production Build** | `npm run build` | **PASSED (36/36 trang tĩnh)** *(gồm 15 trang `/admin/*`: mới thêm `/admin/occupations`, `/admin/career-paths`, `/admin/career-reviews`, `/admin/payment-gateways`, `/admin/backups` và `/billing` động)* |
 | **Live Local Servers** | `uvicorn :8000` & `next start :3000` | **PASSED** — `/api/v1/health` (`200`), `/api/v1/billing/gateways` (`200`, `payos` enabled/primary/ready), `/billing` (`200`), `/admin/payment-gateways` (`200`) |
 | **Playwright Live E2E (Chrome)** | `npm run test:e2e` (`bilingual.spec.ts`) | **4/4 PASSED (`4.1s`)** — 0 console errors, 0 trộn chữ Việt trong EN, 8 route bảo vệ redirect sạch, `/register` 4 mục tiêu hiển thị gọn tại mobile `375px` (0 horizontal overflow) |
-| **Graphify Codebase Map** | `graphify update . --force` | **6,841 nodes · 19,021 edges · 290 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.json`, `graph.html`) |
+| **Live Browser QA (`/profile` & `/resume`)** | Chrome DevTools Live Audit | **5/5 PASSED** — **11/11 Nghề L4** & **9/9 Cấp bậc** có UUID thật trong DB; `CareerContextBar` hiển thị đồng bộ ngành nghề 3 cấp/L4; nút `Tạo CV chuẩn ATS` **0px tràn** (`269px/269px`); tên CV mới có tiền tố ngày giờ `YYYYMMDD_HHMM_` & lịch sử hiển thị `HH:mm dd/mm/yyyy` |
+| **Graphify Codebase Map** | `graphify update . --force` | **6,841 nodes · 19,025 edges · 290 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.json`, `graph.html`) |
 
 ---
 

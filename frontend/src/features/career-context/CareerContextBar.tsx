@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { getTaxonomyBreadcrumb } from "@/features/profile/taxonomy";
 import { useI18n } from "@/lib/i18n";
 import { useCareerContextQuery } from "./hooks";
 
@@ -33,6 +34,17 @@ export function CareerContextBar({ highlightDrift = "none" }: CareerContextBarPr
   if (!ctx) return null;
 
   const occName = isVi ? ctx.occupation_name_vi : ctx.occupation_name_en;
+  const taxonomyFallback = getTaxonomyBreadcrumb(
+    ctx.industry_group_code ?? null,
+    ctx.industry_sector_code ?? null,
+    ctx.specialization_code ?? null,
+    locale,
+  );
+  const displayCareerLabel =
+    occName ??
+    taxonomyFallback ??
+    (isVi ? "Chưa chọn ngành nghề" : "Industry not set yet");
+  const hasAnyCareerBound = Boolean(occName || taxonomyFallback);
   const levelName = isVi ? ctx.job_level_name_vi : ctx.job_level_name_en;
   const goalLabel = ctx.career_goal_intent
     ? isVi
@@ -50,9 +62,8 @@ export function CareerContextBar({ highlightDrift = "none" }: CareerContextBarPr
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
-            <Briefcase className="h-3.5 w-3.5" />
-            {occName ??
-              (isVi ? "Chưa gắn Nghề nghiệp L4" : "Occupation L4 not linked yet")}
+            <Briefcase className="h-3.5 w-3.5 shrink-0" />
+            {displayCareerLabel}
           </span>
           <Badge variant="outline" className="bg-surface text-[11px]">
             {levelName}
@@ -86,13 +97,13 @@ export function CareerContextBar({ highlightDrift = "none" }: CareerContextBarPr
           href="/profile"
           className="shrink-0 font-medium text-primary underline-offset-2 hover:underline"
         >
-          {ctx.occupation_explicitly_set
+          {hasAnyCareerBound
             ? isVi
               ? "Đổi hồ sơ nghề nghiệp"
               : "Edit career profile"
             : isVi
-              ? "Gắn Nghề L4 & Cấp bậc →"
-              : "Link L4 Occupation & Level →"}
+              ? "Chọn ngành nghề & Cấp bậc →"
+              : "Set Industry & Level →"}
         </Link>
       </div>
 

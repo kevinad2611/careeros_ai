@@ -2,6 +2,7 @@ import re
 import unicodedata
 import uuid
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import status
 from sqlalchemy import select
@@ -695,7 +696,10 @@ class ResumeService:
         plain_text, sections = build_plain_ats_text_and_sections(doc, language)
 
         resume_id = uuid.uuid4()
-        base_name = f"CV_ATS_{_slugify_filename(profile.full_name)}_{language.value.upper()}"
+        ts_prefix = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).strftime("%Y%m%d_%H%M")
+        base_name = (
+            f"{ts_prefix}_CV_ATS_{_slugify_filename(profile.full_name)}_{language.value.upper()}"
+        )
         pdf_file_name = f"{base_name}.pdf"
         pdf_key = f"resumes/{user.id}/{resume_id}.pdf"
         docx_key = f"resumes/{user.id}/{resume_id}.docx"

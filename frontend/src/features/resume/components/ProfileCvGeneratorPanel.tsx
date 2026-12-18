@@ -163,7 +163,7 @@ export function ProfileCvGeneratorPanel({
           ) : null}
 
           <div className="grid gap-4 lg:grid-cols-12">
-            <div className="space-y-1.5 lg:col-span-5">
+            <div className="space-y-1.5 lg:col-span-6">
               <Label htmlFor="gen-cv-target-role">{t.targetRoleLabel}</Label>
               <Input
                 id="gen-cv-target-role"
@@ -173,7 +173,7 @@ export function ProfileCvGeneratorPanel({
               />
             </div>
 
-            <div className="lg:col-span-4">
+            <div className="lg:col-span-6">
               <OutputLanguageSelector
                 id="gen-cv-language"
                 label={g.outputLangLabel}
@@ -182,32 +182,32 @@ export function ProfileCvGeneratorPanel({
                 disabled={generateMutation.isPending}
               />
             </div>
-
-            <div className="flex items-end lg:col-span-3">
-              <Button
-                type="button"
-                className="w-full"
-                disabled={!hasAnyFacts || generateMutation.isPending}
-                onClick={handleGenerate}
-              >
-                <Sparkles className="mr-2 h-4 w-4" />
-                {g.generateCta}
-              </Button>
-            </div>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-xs">
-            <input
-              type="checkbox"
-              checked={includeAvatar}
-              onChange={(e) => setIncludeAvatar(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-            />
-            <span className="space-y-0.5">
-              <span className="block font-medium text-foreground">{g.avatarToggleLabel}</span>
-              <span className="block text-text-muted">{g.avatarToggleHint}</span>
-            </span>
-          </label>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex flex-1 cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-xs">
+              <input
+                type="checkbox"
+                checked={includeAvatar}
+                onChange={(e) => setIncludeAvatar(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+              />
+              <span className="space-y-0.5">
+                <span className="block font-medium text-foreground">{g.avatarToggleLabel}</span>
+                <span className="block text-text-muted">{g.avatarToggleHint}</span>
+              </span>
+            </label>
+
+            <Button
+              type="button"
+              className="w-full shrink-0 sm:w-auto"
+              disabled={!hasAnyFacts || generateMutation.isPending}
+              onClick={handleGenerate}
+            >
+              <Sparkles className="mr-2 h-4 w-4 shrink-0" />
+              {g.generateCta}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 

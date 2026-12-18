@@ -221,6 +221,129 @@ DRAFT_OCCUPATION_CONFIGS: list[dict[str, Any]] = [
         },
         "glossary_json": ["Thực tập", "Dự án môn học", "Kỹ năng mềm"],
     },
+    {
+        "code": "it-systems-specialist",
+        "name_vi": "Chuyên viên Quản trị Hệ thống & Hạ tầng CNTT",
+        "name_en": "IT Systems & Infrastructure Specialist",
+        "summary_vi": (
+            "Quản trị máy chủ, mạng doanh nghiệp, Microsoft 365, bảo mật đầu cuối "
+            "và vận hành kỹ thuật IT/OT."
+        ),
+        "summary_en": (
+            "Manages enterprise servers, networks, Microsoft 365, endpoint security, "
+            "and IT/OT technical operations."
+        ),
+        "status": "draft",
+        "verification_status": "unverified",
+        "is_regulated": False,
+        "profile_config_json": {
+            "show_github": True,
+            "show_linkedin": True,
+            "require_university": False,
+            "cv_template": "ats_tech",
+            "evaluation_mode": "ats_standard",
+            "salary_data_available": True,
+        },
+        "rubric_config_json": {
+            "primary_metric_vi": "Điểm ATS & Năng lực Hạ tầng CNTT",
+            "primary_metric_en": "ATS & IT Infrastructure Readiness",
+            "use_ats_as_primary": True,
+        },
+        "glossary_json": ["Active Directory", "Microsoft 365", "ITIL", "Firewall", "Cloud"],
+    },
+    {
+        "code": "it-manager-director",
+        "name_vi": "Quản lý / Giám đốc Công nghệ Thông tin (IT Manager / Director)",
+        "name_en": "IT Manager / IT Director",
+        "summary_vi": (
+            "Hoạch định chiến lược CNTT, quản trị ngân sách, đội ngũ vận hành, "
+            "an toàn thông tin và chuyển đổi số doanh nghiệp."
+        ),
+        "summary_en": (
+            "Leads IT strategy, budgets, operations teams, cybersecurity governance, "
+            "and enterprise digital transformation."
+        ),
+        "status": "draft",
+        "verification_status": "unverified",
+        "is_regulated": False,
+        "profile_config_json": {
+            "show_github": True,
+            "show_linkedin": True,
+            "require_university": False,
+            "cv_template": "executive_leadership",
+            "evaluation_mode": "ats_standard",
+            "salary_data_available": True,
+        },
+        "rubric_config_json": {
+            "primary_metric_vi": "Điểm ATS & Năng lực Quản trị CNTT",
+            "primary_metric_en": "ATS & IT Leadership Readiness",
+            "use_ats_as_primary": True,
+        },
+        "glossary_json": [
+            "IT Governance",
+            "ISO 27001",
+            "ITIL",
+            "Budgeting",
+            "Digital Transformation",
+        ],
+    },
+    {
+        "code": "software-engineer",
+        "name_vi": "Kỹ sư Phần mềm (Software Engineer)",
+        "name_en": "Software Engineer",
+        "summary_vi": (
+            "Thiết kế, phát triển, kiểm thử và vận hành ứng dụng phần mềm web, mobile và backend."
+        ),
+        "summary_en": (
+            "Designs, builds, tests, and operates web, mobile, and backend software systems."
+        ),
+        "status": "draft",
+        "verification_status": "unverified",
+        "is_regulated": False,
+        "profile_config_json": {
+            "show_github": True,
+            "show_linkedin": True,
+            "require_university": False,
+            "cv_template": "ats_tech",
+            "evaluation_mode": "ats_standard",
+            "salary_data_available": True,
+        },
+        "rubric_config_json": {
+            "primary_metric_vi": "Điểm ATS & Năng lực Kỹ thuật Phần mềm",
+            "primary_metric_en": "ATS & Software Engineering Score",
+            "use_ats_as_primary": True,
+        },
+        "glossary_json": ["System Design", "CI/CD", "API", "Testing", "Cloud Native"],
+    },
+    {
+        "code": "data-analyst",
+        "name_vi": "Chuyên viên Phân tích Dữ liệu (Data Analyst)",
+        "name_en": "Data Analyst",
+        "summary_vi": (
+            "Phân tích dữ liệu kinh doanh, xây dựng dashboard BI và hỗ trợ "
+            "ra quyết định bằng số liệu."
+        ),
+        "summary_en": (
+            "Analyzes business data, builds BI dashboards, and drives data-informed decisions."
+        ),
+        "status": "draft",
+        "verification_status": "unverified",
+        "is_regulated": False,
+        "profile_config_json": {
+            "show_github": True,
+            "show_linkedin": True,
+            "require_university": False,
+            "cv_template": "ats_tech",
+            "evaluation_mode": "ats_standard",
+            "salary_data_available": True,
+        },
+        "rubric_config_json": {
+            "primary_metric_vi": "Điểm ATS & Năng lực Phân tích Dữ liệu",
+            "primary_metric_en": "ATS & Data Analytics Score",
+            "use_ats_as_primary": True,
+        },
+        "glossary_json": ["SQL", "Power BI", "Python", "ETL", "KPI Dashboard"],
+    },
 ]
 
 DEFAULT_JOB_LEVELS: list[dict[str, Any]] = [

@@ -46,8 +46,9 @@ def test_w1_all_7_cross_industry_personas_exist_as_unverified_drafts() -> None:
     for cfg in DRAFT_OCCUPATION_CONFIGS:
         assert cfg["status"] == "draft"
         assert cfg["verification_status"] == "unverified"
-        assert cfg["profile_config_json"]["show_github"] is False
-        assert cfg["rubric_config_json"]["use_ats_as_primary"] is False
+        if cfg["code"] in REQUIRED_7_PERSONAS:
+            assert cfg["profile_config_json"]["show_github"] is False
+            assert cfg["rubric_config_json"]["use_ats_as_primary"] is False
 
 
 def test_w1_register_allows_goal_intent_without_mandatory_industry() -> None:

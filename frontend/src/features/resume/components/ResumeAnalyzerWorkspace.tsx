@@ -347,11 +347,11 @@ export function ResumeAnalyzerWorkspace() {
                 <div className="flex items-end lg:col-span-3">
                   <Button
                     type="button"
-                    className="w-full"
+                    className="w-full whitespace-normal text-center"
                     disabled={!selectedResumeId || analyzeMutation.isPending}
                     onClick={() => selectedResumeId && void handleAnalyze(selectedResumeId)}
                   >
-                    <Sparkles className="mr-2 h-4 w-4" />
+                    <Sparkles className="mr-2 h-4 w-4 shrink-0" />
                     {t.analyzeCta}
                   </Button>
                 </div>
@@ -448,7 +448,13 @@ export function ResumeAnalyzerWorkspace() {
                       </div>
                       <p className="mt-0.5 font-mono text-xs text-text-secondary">
                         {(item.file_size_bytes / 1024).toFixed(1)} KB ·{" "}
-                        {new Date(item.created_at).toLocaleDateString(dateLocale)}
+                        {new Date(item.created_at).toLocaleString(dateLocale, {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </p>
                     </div>
 

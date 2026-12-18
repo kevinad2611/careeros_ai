@@ -2,8 +2,8 @@
 
 **Dự án:** CareerOS AI  
 **Repository:** `https://github.com/kevinad2611/careeros_ai.git`  
-**Ngày rà soát:** 2026-12-17  
-**Commit HEAD hiện tại:** `c492939` (`main` ↔ `origin/main` đồng bộ 100%, tag `v2.0.0-rc2`)  
+**Ngày rà soát:** 2026-12-18  
+**Commit HEAD hiện tại:** `0f1d3f1` (`main` ↔ `origin/main` đồng bộ 100%, tag `v2.0.0-rc2`)  
 **Phạm vi:** Trạng thái Git, nhánh & lịch sử commit, vệ sinh bảo mật (Secrets Hygiene), quy trình CI/CD (`.github/workflows/*`), bản đồ mã nguồn Graphify, và kết quả khắc phục sau kiểm toán.
 
 ---
@@ -14,12 +14,12 @@
 |---|---|
 | **Remote `origin`** | `https://github.com/kevinad2611/careeros_ai.git` |
 | **Nhánh hiện tại** | `main` (duy nhất 1 nhánh, khớp hoàn toàn với `origin/main`) |
-| **Commit HEAD** | `c492939` — `feat(backup): add Control Panel DB Backup & Step-by-Step Restore (AES-256-GCM, 23:55 schedule, 2-month retention)` |
-| **Tổng số commits** | **19 commits** |
-| **Tổng số file đang theo dõi** | **679 files** |
+| **Commit HEAD** | `0f1d3f1` — `feat(career-context): unify user Occupation L4, level & career context across all 9 app modules` |
+| **Tổng số commits** | **21 commits** *(trước commit sửa lỗi Profile/Resume mới nhất)* |
+| **Tổng số file đang theo dõi** | **683 files** |
 | **Release Tags** | **1 tag:** `v2.0.0-rc2` (`origin/v2.0.0-rc2`) |
 | **Working Tree** | **Sạch 100%** (`0` file modified / untracked; `Screenshot *.png` đã được thêm vào `.gitignore`) |
-| **Bản đồ mã nguồn (Graphify)** | **6,841 nodes · 19,021 edges · 290 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.html`, `graph.json`) |
+| **Bản đồ mã nguồn (Graphify)** | **6,841 nodes · 19,025 edges · 290 communities** (`graphify-out/GRAPH_REPORT.md`, `graph.html`, `graph.json`) |
 | **Truy vấn GitHub REST API / `gh` CLI** | Máy local chưa cài `gh` CLI; gọi API không xác thực trả về `403 Forbidden` (do giới hạn rate-limit/quyền riêng tư) → **chưa truy xuất trực tiếp lịch sử chạy Actions trên web GitHub**, toàn bộ phân tích CI/CD dưới đây dựa trên mã nguồn workflow thực tế. |
 
 ### 10 Commit gần nhất trên `main`
