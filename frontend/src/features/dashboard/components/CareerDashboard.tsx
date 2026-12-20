@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Circle,
   CircleDot,
@@ -15,9 +17,10 @@ import { QuotaBanner } from "@/components/shared/QuotaBanner";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CareerContextBar } from "@/features/career-context/CareerContextBar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CareerContextBar } from "@/features/career-context/CareerContextBar";
+import { useCareerContextQuery } from "@/features/career-context/hooks";
 import { useLatestCareerQuery } from "@/features/career/hooks/use-career";
 import { usePortfoliosQuery } from "@/features/portfolio/hooks/use-portfolio";
 import { useUserProfileQuery } from "@/features/profile/hooks/use-profile";
@@ -29,55 +32,153 @@ import { DashboardActivityPanels } from "./DashboardActivityPanels";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
 
 export function CareerDashboard() {
-  const { locale } = useI18n();
+  const { locale, isVi } = useI18n();
   const t = getDashboardDict(locale);
 
   useEffect(() => {
-    document.title =
-      locale === "vi"
-        ? "Tổng quan Sự nghiệp | CareerOS AI"
-        : "Career Dashboard | CareerOS AI";
-  }, [locale]);
+    document.title = isVi
+      ? "Tổng quan Sự nghiệp | CareerOS AI"
+      : "Career Dashboard | CareerOS AI";
+  }, [isVi]);
 
   const profileQuery = useUserProfileQuery();
   const subQuery = useSubscriptionStatusQuery();
   const resumesQuery = useResumesQuery();
   const careerQuery = useLatestCareerQuery();
   const portfoliosQuery = usePortfoliosQuery();
+  const careerContextQuery = useCareerContextQuery();
 
   const profile = profileQuery.data;
   const sub = subQuery.data;
   const resumes = resumesQuery.data;
   const career = careerQuery.data;
   const portfolios = portfoliosQuery.data;
+  const careerCtx = careerContextQuery.data;
 
+  // Step 1 — Profile completeness (dynamic from backend profile)
   const completeness = Math.min(100, Math.max(0, profile?.completeness_score ?? 0));
-  const hasUploadedResume = Boolean(resumes && resumes.length > 0);
-  const hasAnalyzedResume = Boolean(
-    resumes?.some((item) => typeof item.latest_ats_score === "number"),
+  const hasL4Occupation = Boolean(careerCtx?.occupation_explicitly_set);
+  const profileSubStatus =
+    completeness >= 100
+      ? hasL4Occupation
+        ? isVi
+          ? "Hồ sơ đầy đủ · Đã gắn Nghề L4"
+          : "Complete · L4 occupation bound"
+        : isVi
+          ? "Hồ sơ 100% · Chưa gắn Nghề L4"
+          : "Profile 100% · Bind L4 occupation"
+      : isVi
+        ? `Hoàn thiện ${completeness}% thông tin cốt lõi`
+        : `${completeness}% core profile completed`;
+
+  // Step 2 — Resume & ATS scoring (dynamic based on newest CV vs scored CVs)
+  const latestResume = resumes?.[0] ?? null;
+  const latestScoredResume =
+    resumes?.find((item) => typeof item.latest_ats_score === "number") ?? null;
+  const newestResumeIsScored = Boolean(
+    latestResume && typeof latestResume.latest_ats_score === "number",
   );
-  const resumeProgressPct = hasAnalyzedResume ? 100 : hasUploadedResume ? 50 : 0;
+  const resumeProgressPct = newestResumeIsScored
+    ? 100
+    : latestScoredResume
+      ? 75
+      : latestResume
+        ? 50
+        : 0;
+  const resumeSubStatus = newestResumeIsScored
+    ? isVi
+      ? `CV mới nhất đạt ATS ${latestResume?.latest_ats_score}/100`
+      : `Latest CV scored ATS ${latestResume?.latest_ats_score}/100`
+    : latestScoredResume
+      ? isVi
+        ? `CV mới nhất chưa chấm · Gần nhất ${latestScoredResume.latest_ats_score}/100`
+        : `Newest CV unscored · Last ${latestScoredResume.latest_ats_score}/100`
+      : latestResume
+        ? isVi
+          ? "Đã có file CV · Chưa chấm ATS"
+          : "CV uploaded · Not ATS-scored yet"
+        : isVi
+          ? "Chưa có CV nào"
+          : "No CV uploaded yet";
 
-  const hasRoadmap = Boolean(career?.latest_roadmap);
-  const hasSkillGap = Boolean(career?.latest_skill_gap);
-  const careerProgressPct =
-    hasRoadmap && hasSkillGap ? 100 : hasRoadmap || hasSkillGap ? 50 : 0;
+  // Step 3 — Single Active 12-Month Roadmap & Real Milestone Execution Progress
+  const activeRoadmap = career?.latest_roadmap ?? null;
+  const activeSkillGap = career?.latest_skill_gap ?? null;
+  const totalMilestones = activeRoadmap?.roadmap.length ?? 0;
+  const completedMilestones =
+    activeRoadmap?.roadmap.filter((m) => m.completed).length ?? 0;
+  const isRoadmapOutOfSync = Boolean(careerCtx?.roadmap_out_of_sync);
+  const careerProgressPct = !activeRoadmap
+    ? 0
+    : isRoadmapOutOfSync
+      ? 50
+      : Math.min(
+          100,
+          (activeSkillGap ? 20 : 10) +
+            (totalMilestones > 0
+              ? Math.round((completedMilestones / totalMilestones) * 80)
+              : 0),
+        );
+  const careerSubStatus = !activeRoadmap
+    ? isVi
+      ? "Chưa khởi tạo lộ trình 12 tháng"
+      : "No active 12-month roadmap yet"
+    : isRoadmapOutOfSync
+      ? isVi
+        ? "Lệch mục tiêu mới — tạo lại để ghi đè"
+        : "Out of sync — regenerate to overwrite"
+      : isVi
+        ? `${completedMilestones}/${totalMilestones} mốc hoàn thành${
+            activeSkillGap ? ` · Sẵn sàng ${activeSkillGap.readiness_score}%` : ""
+          }`
+        : `${completedMilestones}/${totalMilestones} milestones done${
+            activeSkillGap ? ` · ${activeSkillGap.readiness_score}% ready` : ""
+          }`;
 
+  // Step 4 — Published Portfolio & Career Sync
   const hasAnyPortfolio = Boolean(portfolios && portfolios.length > 0);
   const publishedPortfolios = (portfolios ?? []).filter((p) => p.is_published);
   const publishedPortfolio =
     publishedPortfolios.find((p) => (p.language ?? p.content.language) === locale) ??
     publishedPortfolios[0] ??
     null;
-  const portfolioProgressPct = publishedPortfolio ? 100 : hasAnyPortfolio ? 50 : 0;
-  const hasViPortfolio = publishedPortfolios.some((p) => (p.language ?? p.content.language) === "vi");
-  const hasEnPortfolio = publishedPortfolios.some((p) => (p.language ?? p.content.language) === "en");
+  const isPortfolioOutOfSync = Boolean(careerCtx?.portfolio_out_of_sync);
+  const portfolioProgressPct = publishedPortfolio
+    ? isPortfolioOutOfSync
+      ? 75
+      : 100
+    : hasAnyPortfolio
+      ? 50
+      : 0;
+  const portfolioSubStatus = publishedPortfolio
+    ? isPortfolioOutOfSync
+      ? isVi
+        ? "Đã xuất bản · Cần đồng bộ chức danh mới"
+        : "Published · Needs role sync"
+      : isVi
+        ? `Đã xuất bản (${(publishedPortfolio.language ?? "vi").toUpperCase()})`
+        : `Published (${(publishedPortfolio.language ?? "en").toUpperCase()})`
+    : hasAnyPortfolio
+      ? isVi
+        ? "Đang ở trạng thái bản nháp"
+        : "Saved as draft"
+      : isVi
+        ? "Chưa tạo Portfolio công khai"
+        : "Not created yet";
+
+  const hasViPortfolio = publishedPortfolios.some(
+    (p) => (p.language ?? p.content.language) === "vi",
+  );
+  const hasEnPortfolio = publishedPortfolios.some(
+    (p) => (p.language ?? p.content.language) === "en",
+  );
   const missingPortfolioLang: "VI" | "EN" | null =
     publishedPortfolio && (!hasViPortfolio || !hasEnPortfolio)
       ? !hasEnPortfolio
         ? "EN"
         : "VI"
       : null;
+
   const taxonomyBreadcrumb = getTaxonomyBreadcrumb(
     profile?.industry_group_code,
     profile?.industry_sector_code,
@@ -92,39 +193,55 @@ export function CareerDashboard() {
     careerQuery.isLoading ||
     portfoliosQuery.isLoading;
 
+  // Logical 4-step dynamic progression: 1. Profile → 2. Resume → 3. Single Active Roadmap → 4. Portfolio
   const checklist = [
     {
-      label: t.checklist.stepResume,
-      href: "/resume",
-      progressPct: resumeProgressPct,
-      done: resumeProgressPct >= 100,
-    },
-    {
+      stepNum: 1,
       label: t.checklist.stepProfile,
+      subStatus: profileSubStatus,
       href: "/profile",
       progressPct: completeness,
       done: completeness >= 100,
+      hasWarning: false,
     },
     {
+      stepNum: 2,
+      label: t.checklist.stepResume,
+      subStatus: resumeSubStatus,
+      href: "/resume",
+      progressPct: resumeProgressPct,
+      done: resumeProgressPct >= 100,
+      hasWarning: Boolean(latestResume && !newestResumeIsScored),
+    },
+    {
+      stepNum: 3,
       label: t.checklist.stepCareer,
+      subStatus: careerSubStatus,
       href: "/career",
       progressPct: careerProgressPct,
       done: careerProgressPct >= 100,
+      hasWarning: isRoadmapOutOfSync,
     },
     {
+      stepNum: 4,
       label: t.checklist.stepPortfolio,
+      subStatus: portfolioSubStatus,
       href: "/portfolio",
       progressPct: portfolioProgressPct,
       done: portfolioProgressPct >= 100,
+      hasWarning: isPortfolioOutOfSync,
     },
   ];
+
   const completedStepsCount = checklist.filter((c) => c.done).length;
   const overallChecklistPct = Math.round(
     checklist.reduce((sum, item) => sum + item.progressPct, 0) / checklist.length,
   );
+  const nextRecommendedStep = checklist.find((c) => !c.done) ?? null;
 
   return (
     <div className="space-y-6">
+      {/* 1. HEADER & PRIMARY CTA */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3.5">
           <Link href="/profile" className="shrink-0" title={profile?.full_name ?? "Profile"}>
@@ -154,7 +271,7 @@ export function CareerDashboard() {
             ) : null}
           </div>
         </div>
-        <Button asChild>
+        <Button className="shrink-0" asChild>
           <Link href="/resume">
             <Upload className="mr-2 h-4 w-4" />
             {t.analyzeNewCv}
@@ -162,8 +279,10 @@ export function CareerDashboard() {
         </Button>
       </div>
 
+      {/* 2. UNIFIED CAREER CONTEXT BAR */}
       <CareerContextBar highlightDrift="all" />
 
+      {/* 3. QUOTA WARNING BANNER (ONLY WHEN LOW / EXHAUSTED) */}
       {sub ? (
         <QuotaBanner
           plan={sub.plan}
@@ -172,6 +291,7 @@ export function CareerDashboard() {
         />
       ) : null}
 
+      {/* 4. 4 UNIFIED KPI CARDS */}
       <DashboardKpiGrid
         profile={profile}
         sub={sub}
@@ -181,12 +301,24 @@ export function CareerDashboard() {
         isLoading={isKpiLoading}
       />
 
+      {/* 5. DYNAMIC 4-STEP QUICK-START & EXECUTION TRACKER */}
       <Card>
         <CardHeader className="space-y-3 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-ai-accent" />
-              <CardTitle className="text-base">{t.checklist.title}</CardTitle>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 shrink-0 text-ai-accent" />
+                <CardTitle className="text-base">{t.checklist.title}</CardTitle>
+              </div>
+              <p className="text-xs text-text-secondary">
+                {nextRecommendedStep
+                  ? isVi
+                    ? `Gợi ý tiếp theo: Bước ${nextRecommendedStep.stepNum} — ${nextRecommendedStep.label}`
+                    : `Next recommended: Step ${nextRecommendedStep.stepNum} — ${nextRecommendedStep.label}`
+                  : isVi
+                    ? "Toàn bộ 4 bước sự nghiệp đều đã hoàn tất và đồng bộ theo hồ sơ hiện tại."
+                    : "All 4 career steps are complete and synced with your current profile."}
+              </p>
             </div>
             <div className="flex items-center gap-2.5">
               <span className="font-mono text-xs text-text-secondary">
@@ -222,62 +354,102 @@ export function CareerDashboard() {
             />
           </div>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
+
+        <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {checklist.map((step) => {
             const isComplete = step.progressPct >= 100;
             const isInProgress = step.progressPct > 0 && !isComplete;
+            const isNext = nextRecommendedStep?.stepNum === step.stepNum;
             return (
               <Link
                 key={step.href}
                 href={step.href}
-                className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border p-3 text-sm transition-colors hover:bg-surface-muted"
+                className={`flex min-w-0 flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-sm transition-colors hover:bg-surface-muted/70 ${
+                  isNext
+                    ? "border-primary/50 bg-primary-soft/30"
+                    : "border-border bg-surface"
+                }`}
               >
-                <div className="flex min-w-0 items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    {isComplete ? (
-                      <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
-                    ) : isInProgress ? (
-                      <CircleDot className="h-5 w-5 shrink-0 text-primary" />
-                    ) : (
-                      <Circle className="h-5 w-5 shrink-0 text-text-muted" />
-                    )}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {isComplete ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                      ) : step.hasWarning ? (
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+                      ) : isInProgress ? (
+                        <CircleDot className="h-4 w-4 shrink-0 text-primary" />
+                      ) : (
+                        <Circle className="h-4 w-4 shrink-0 text-text-muted" />
+                      )}
+                      <span className="font-mono text-[11px] font-semibold text-text-secondary">
+                        {isVi ? `Bước ${step.stepNum}` : `Step ${step.stepNum}`}
+                      </span>
+                      {isNext ? (
+                        <Badge variant="default" className="px-1.5 py-0 text-[10px]">
+                          {isVi ? "Tiếp theo" : "Next"}
+                        </Badge>
+                      ) : null}
+                    </div>
                     <span
-                      className={
+                      className={`shrink-0 font-mono text-xs font-semibold ${
                         isComplete
-                          ? "truncate text-text-secondary line-through"
-                          : "truncate font-medium text-foreground"
-                      }
-                      title={step.label}
+                          ? "text-success"
+                          : step.hasWarning
+                            ? "text-warning"
+                            : isInProgress
+                              ? "text-primary"
+                              : "text-text-muted"
+                      }`}
                     >
-                      {step.label}
+                      {step.progressPct}%
                     </span>
                   </div>
-                  <span
-                    className={`shrink-0 font-mono text-xs font-semibold ${
-                      isComplete
-                        ? "text-success"
-                        : isInProgress
-                          ? "text-primary"
-                          : "text-text-muted"
+
+                  <p
+                    className={`text-xs font-semibold leading-snug ${
+                      isComplete ? "text-text-secondary" : "text-foreground"
                     }`}
                   >
-                    {step.progressPct}%
-                  </span>
+                    {step.label}
+                  </p>
+                  <p className="text-[11px] leading-snug text-text-secondary">
+                    {step.subStatus}
+                  </p>
                 </div>
-                <div
-                  role="progressbar"
-                  aria-label={`${step.label} (${step.progressPct}%)`}
-                  aria-valuenow={step.progressPct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
-                >
+
+                <div className="space-y-1.5 pt-1">
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      isComplete ? "bg-success" : isInProgress ? "bg-primary" : "bg-transparent"
-                    }`}
-                    style={{ width: `${step.progressPct}%` }}
-                  />
+                    role="progressbar"
+                    aria-label={`${step.label} (${step.progressPct}%)`}
+                    aria-valuenow={step.progressPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isComplete
+                          ? "bg-success"
+                          : step.hasWarning
+                            ? "bg-warning"
+                            : isInProgress
+                              ? "bg-primary"
+                              : "bg-transparent"
+                      }`}
+                      style={{ width: `${step.progressPct}%` }}
+                    />
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                    {isComplete
+                      ? isVi
+                        ? "Xem chi tiết"
+                        : "View details"
+                      : isVi
+                        ? "Thực hiện ngay"
+                        : "Continue"}
+                    <ArrowRight className="h-3 w-3" />
+                  </span>
                 </div>
               </Link>
             );
@@ -285,6 +457,7 @@ export function CareerDashboard() {
         </CardContent>
       </Card>
 
+      {/* 6. PRIMARY EXECUTION PANELS (ROADMAP ACTIONS LEFT + CV HISTORY RIGHT) */}
       <DashboardActivityPanels
         resumes={resumes}
         career={career}
@@ -292,6 +465,7 @@ export function CareerDashboard() {
         isCareerLoading={careerQuery.isLoading}
       />
 
+      {/* 7. CONTEXTUAL BOTTOM CTA */}
       <Card className="border-primary/20 bg-primary-soft/50">
         <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
           {!publishedPortfolio ? (
@@ -300,7 +474,7 @@ export function CareerDashboard() {
                 <Globe className="h-5 w-5 shrink-0 text-primary" />
                 <p className="text-sm text-foreground">{t.bottomCta.unpublishedText}</p>
               </div>
-              <Button size="sm" asChild>
+              <Button size="sm" className="shrink-0" asChild>
                 <Link href="/portfolio">{t.bottomCta.openGenerator}</Link>
               </Button>
             </>
@@ -312,7 +486,7 @@ export function CareerDashboard() {
                   {t.bottomCta.missingLangTitle(missingPortfolioLang)}
                 </p>
               </div>
-              <Button size="sm" asChild>
+              <Button size="sm" className="shrink-0" asChild>
                 <Link href="/portfolio">{t.bottomCta.missingLangCta(missingPortfolioLang)}</Link>
               </Button>
             </>

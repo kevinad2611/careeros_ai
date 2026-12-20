@@ -24,8 +24,15 @@ export function PricingSection() {
         <Card className="flex flex-col justify-between">
           <div>
             <CardHeader>
-              <CardTitle className="text-lg">{t.freeTitle}</CardTitle>
-              <div className="mt-3 flex items-baseline gap-1">
+              <div className="min-h-[1.75rem]">
+                <Badge variant="outline" className="text-[11px]">
+                  {locale === "vi" ? "Khởi đầu" : "Starter"}
+                </Badge>
+              </div>
+              <CardTitle className="mt-1.5 min-h-[2.75rem] text-lg leading-snug">
+                {t.freeTitle}
+              </CardTitle>
+              <div className="mt-2 flex items-baseline gap-1">
                 <span className="font-mono text-3xl font-bold">0</span>
                 <span className="text-sm text-text-secondary">{t.freePerMonth}</span>
               </div>
@@ -51,14 +58,16 @@ export function PricingSection() {
         <Card className="flex flex-col justify-between border-warning/40">
           <div>
             <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-1.5 text-lg">
-                  <Zap className="h-4 w-4 text-warning" />
-                  {t.jobHuntTitle}
-                </CardTitle>
-                <Badge variant="warning">{t.jobHuntBadge}</Badge>
+              <div className="min-h-[1.75rem]">
+                <Badge variant="warning" className="text-[11px]">
+                  {t.jobHuntBadge}
+                </Badge>
               </div>
-              <div className="mt-3 flex items-baseline gap-1">
+              <CardTitle className="mt-1.5 flex min-h-[2.75rem] items-start gap-1.5 text-lg leading-snug">
+                <Zap className="mt-1 h-4 w-4 shrink-0 text-warning" />
+                <span>{t.jobHuntTitle}</span>
+              </CardTitle>
+              <div className="mt-2 flex items-baseline gap-1">
                 <span className="font-mono text-3xl font-bold text-foreground">
                   {locale === "vi" ? "49.000" : "49,000"}
                 </span>
@@ -86,14 +95,16 @@ export function PricingSection() {
         <Card className="flex flex-col justify-between border-primary shadow-md">
           <div>
             <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-lg">{t.premiumTitle}</CardTitle>
-                <Badge variant="ai" className="gap-1">
+              <div className="min-h-[1.75rem]">
+                <Badge variant="ai" className="gap-1 text-[11px]">
                   <Sparkles className="h-3 w-3" />
                   {t.popular}
                 </Badge>
               </div>
-              <div className="mt-3 flex items-baseline gap-1">
+              <CardTitle className="mt-1.5 min-h-[2.75rem] text-lg leading-snug">
+                {t.premiumTitle}
+              </CardTitle>
+              <div className="mt-2 flex items-baseline gap-1">
                 <span className="font-mono text-3xl font-bold text-primary">
                   {locale === "vi" ? "99.000" : "99,000"}
                 </span>
@@ -121,14 +132,16 @@ export function PricingSection() {
         <Card className="flex flex-col justify-between border-ai-accent/40 bg-ai-soft/20">
           <div>
             <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-1.5 text-lg">
-                  <Crown className="h-4 w-4 text-ai-accent" />
-                  {t.proTitle}
-                </CardTitle>
-                <Badge variant="ai">{t.proBadge}</Badge>
+              <div className="min-h-[1.75rem]">
+                <Badge variant="ai" className="text-[11px]">
+                  {t.proBadge}
+                </Badge>
               </div>
-              <div className="mt-3 flex items-baseline gap-1">
+              <CardTitle className="mt-1.5 flex min-h-[2.75rem] items-start gap-1.5 text-lg leading-snug">
+                <Crown className="mt-1 h-4 w-4 shrink-0 text-ai-accent" />
+                <span>{t.proTitle}</span>
+              </CardTitle>
+              <div className="mt-2 flex items-baseline gap-1">
                 <span className="font-mono text-3xl font-bold text-ai-accent">
                   {locale === "vi" ? "299.000" : "299,000"}
                 </span>

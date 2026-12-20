@@ -4,7 +4,7 @@ export const billingDict = {
   vi: {
     pageTitle: "Gói dịch vụ & Thanh toán",
     pageSubtitle:
-      "Quản lý hạn mức AI thực tế 1:1 theo chu kỳ tháng và chọn rõ 4 gói: Miễn phí, Săn việc Ngắn hạn, Premium Tháng hoặc Professional qua VNPay / MoMo.",
+      "Quản lý hạn mức AI thực tế 1:1 theo chu kỳ tháng và nâng cấp gói theo trình tự 3 bước minh bạch, tự động kích hoạt qua VietQR.",
     currentPlanLabel: "Gói hiện tại",
     billingCycle: "Chu kỳ",
     expiresAt: "Hết hạn",
@@ -141,7 +141,7 @@ export const billingDict = {
   en: {
     pageTitle: "Plans & Billing",
     pageSubtitle:
-      "Track live 1:1 monthly AI quota enforcement and compare all 4 plans: Free, 14-Day Job-Hunt Pass, Monthly Premium, and Professional via VNPay / MoMo.",
+      "Track live 1:1 monthly AI quota enforcement and upgrade plans via a transparent 3-step checkout with instant VietQR activation.",
     currentPlanLabel: "Current Plan",
     billingCycle: "Cycle",
     expiresAt: "Expires",

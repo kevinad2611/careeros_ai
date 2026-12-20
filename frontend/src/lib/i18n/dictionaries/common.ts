@@ -38,7 +38,7 @@ export const commonDict = {
       lowTitle: (remaining: number, limit: number) =>
         `Cảnh báo: Bạn chỉ còn ${remaining}/${limit} lượt AI miễn phí trong tháng này`,
       subtitle:
-        "Nâng cấp Gói Săn việc Ngắn hạn (49k/14 ngày), Premium Tháng (99k/30 ngày) hoặc Professional (299k/30 ngày) qua VNPay / MoMo.",
+        "Nâng cấp Gói Săn việc Ngắn hạn (49k/14 ngày), Premium Tháng (99k/30 ngày) hoặc Professional (299k/30 ngày) qua VietQR tự động.",
       upgradeCta: "Xem gói nâng cấp",
     },
     paywall: {
@@ -120,7 +120,7 @@ export const commonDict = {
       lowTitle: (remaining: number, limit: number) =>
         `Heads up: You only have ${remaining}/${limit} free AI request left this month`,
       subtitle:
-        "Upgrade to 14-Day Job-Hunt Pass (49k), Monthly Premium (99k), or Professional (299k) via VNPay / MoMo.",
+        "Upgrade to 14-Day Job-Hunt Pass (49k), Monthly Premium (99k), or Professional (299k) via instant VietQR.",
       upgradeCta: "View Plans",
     },
     paywall: {

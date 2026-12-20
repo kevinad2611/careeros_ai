@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
@@ -159,6 +159,13 @@ class CareerService:
         output = gateway_res.data
         now = datetime.now(UTC)
 
+        # Single-active-roadmap invariant: generating a new roadmap atomically
+        # overwrites the user's prior roadmap(s) and stale skill gap analysis.
+        deleted_gaps = await db.execute(delete(SkillGap).where(SkillGap.user_id == user.id))
+        deleted_roadmaps = await db.execute(
+            delete(CareerRoadmap).where(CareerRoadmap.user_id == user.id)
+        )
+
         record = CareerRoadmap(
             id=uuid.uuid4(),
             user_id=user.id,
@@ -189,6 +196,8 @@ class CareerService:
                 "current_role": payload.current_role,
                 "target_role": payload.target_role,
                 "actions_count": len(output.roadmap),
+                "replaced_roadmaps_count": deleted_roadmaps.rowcount or 0,
+                "replaced_skill_gaps_count": deleted_gaps.rowcount or 0,
             },
         )
         await db.commit()
@@ -305,10 +314,23 @@ class CareerService:
         output = gateway_res.data
         now = datetime.now(UTC)
 
+        resolved_roadmap_id = payload.roadmap_id
+        if resolved_roadmap_id is None:
+            active_roadmap_id = await db.scalar(
+                select(CareerRoadmap.id)
+                .where(CareerRoadmap.user_id == user.id)
+                .order_by(CareerRoadmap.created_at.desc())
+                .limit(1)
+            )
+            resolved_roadmap_id = active_roadmap_id
+
+        # Keep at most 1 active SkillGap per user, tied to the active roadmap.
+        await db.execute(delete(SkillGap).where(SkillGap.user_id == user.id))
+
         record = SkillGap(
             id=uuid.uuid4(),
             user_id=user.id,
-            roadmap_id=payload.roadmap_id,
+            roadmap_id=resolved_roadmap_id,
             current_role=payload.current_role,
             target_role=payload.target_role,
             readiness_score=output.readiness_score,
@@ -347,12 +369,35 @@ class CareerService:
             .order_by(CareerRoadmap.created_at.desc())
             .limit(1)
         )
-        skill_gap = await db.scalar(
-            select(SkillGap)
-            .where(SkillGap.user_id == user_id)
-            .order_by(SkillGap.created_at.desc())
-            .limit(1)
-        )
+        if roadmap is not None:
+            skill_gap = await db.scalar(
+                select(SkillGap)
+                .where(
+                    SkillGap.user_id == user_id,
+                    SkillGap.roadmap_id == roadmap.id,
+                )
+                .order_by(SkillGap.created_at.desc())
+                .limit(1)
+            )
+            if skill_gap is None:
+                candidate = await db.scalar(
+                    select(SkillGap)
+                    .where(
+                        SkillGap.user_id == user_id,
+                        SkillGap.roadmap_id.is_(None),
+                    )
+                    .order_by(SkillGap.created_at.desc())
+                    .limit(1)
+                )
+                if candidate is not None and candidate.target_role == roadmap.target_role:
+                    skill_gap = candidate
+        else:
+            skill_gap = await db.scalar(
+                select(SkillGap)
+                .where(SkillGap.user_id == user_id)
+                .order_by(SkillGap.created_at.desc())
+                .limit(1)
+            )
         return CareerStateResponse(
             latest_roadmap=self._map_roadmap(roadmap) if roadmap else None,
             latest_skill_gap=self._map_skill_gap(skill_gap) if skill_gap else None,

@@ -11,13 +11,16 @@ export function LandingNavbar() {
   const t = getMarketingDict(locale).navbar;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-surface/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="inline-flex items-center gap-2 text-base font-bold text-foreground">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white">
+    <header className="sticky top-0 z-40 overflow-x-clip border-b border-border bg-surface/90 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6 lg:px-8">
+        <Link
+          href="/"
+          className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-bold text-foreground sm:text-base"
+        >
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-white sm:h-8 sm:w-8">
             <Sparkles className="h-4 w-4" />
           </span>
-          CareerOS AI
+          <span>CareerOS AI</span>
         </Link>
 
         <nav className="hidden items-center gap-7 text-sm font-medium text-text-secondary md:flex">
@@ -32,13 +35,27 @@ export function LandingNavbar() {
           </a>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <LanguageSwitcher />
-          <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
-            <Link href="/login">{t.login}</Link>
+          <Button
+            variant="ghost"
+            size="sm"
+            asChild
+            className="hidden h-9 px-3 text-sm sm:inline-flex"
+          >
+            <Link href="/login" className="whitespace-nowrap">
+              {t.login}
+            </Link>
           </Button>
-          <Button size="sm" asChild>
-            <Link href="/register">{t.startFree}</Link>
+          <Button
+            size="sm"
+            asChild
+            className="h-8 px-2.5 text-xs sm:h-9 sm:px-3.5 sm:text-sm"
+          >
+            <Link href="/register" className="whitespace-nowrap">
+              <span className="sm:hidden">{locale === "vi" ? "Bắt đầu" : "Start"}</span>
+              <span className="hidden sm:inline">{t.startFree}</span>
+            </Link>
           </Button>
         </div>
       </div>

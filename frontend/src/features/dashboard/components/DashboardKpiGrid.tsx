@@ -249,10 +249,18 @@ export function DashboardKpiGrid({
                     <Badge variant="success">{kpi.initialized}</Badge>
                   ) : null}
                 </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                  <div
+                    className="h-full rounded-full bg-ai-accent transition-all"
+                    style={{
+                      width: `${totalActions > 0 ? Math.round((completedActions / totalActions) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
                 {career?.latest_skill_gap ? (
-                  <p className="text-[11px] text-text-muted">{kpi.readinessHint}</p>
+                  <p className="text-[11px] leading-snug text-text-muted">{kpi.readinessHint}</p>
                 ) : null}
-                <p className="truncate text-xs text-text-secondary" title={roadmapLabel}>
+                <p className="line-clamp-2 text-xs leading-snug text-text-secondary" title={roadmapLabel}>
                   {roadmapLabel}
                 </p>
                 <Link href="/career" className="inline-block text-xs font-medium text-primary hover:underline">

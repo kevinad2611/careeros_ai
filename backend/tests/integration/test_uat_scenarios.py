@@ -211,6 +211,7 @@ async def test_uat02_career_roadmap_12_actions(client: AsyncClient) -> None:
 
     db = MagicMock()
     db.scalar = AsyncMock(return_value=user)
+    db.execute = AsyncMock(return_value=MagicMock(rowcount=0))
     db.add = MagicMock()
     db.flush = AsyncMock()
     db.commit = AsyncMock()

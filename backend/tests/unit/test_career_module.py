@@ -113,6 +113,7 @@ async def test_fr016_and_fr018_generate_12_month_roadmap_with_min_12_actions(
 
     mock_db = MagicMock()
     mock_db.scalar = AsyncMock(return_value=user)
+    mock_db.execute = AsyncMock(return_value=MagicMock(rowcount=1))
     mock_db.add = MagicMock()
     mock_db.flush = AsyncMock()
     mock_db.commit = AsyncMock()
@@ -261,8 +262,9 @@ async def test_fr017_skill_gap_uses_gemini_route_and_toggles_milestone(
 
     mock_db = MagicMock()
     # 1: get_user (skill-gap), 2: quota sub lookup (None=free), 3: quota usage count (0),
-    # 4: get_user (toggle), 5: roadmap_row (toggle)
-    mock_db.scalar = AsyncMock(side_effect=[user, None, 0, user, roadmap_row])
+    # 4: active_roadmap_id lookup (roadmap_id), 5: get_user (toggle), 6: roadmap_row (toggle)
+    mock_db.scalar = AsyncMock(side_effect=[user, None, 0, roadmap_id, user, roadmap_row])
+    mock_db.execute = AsyncMock(return_value=MagicMock(rowcount=1))
     mock_db.add = MagicMock()
     mock_db.flush = AsyncMock()
     mock_db.commit = AsyncMock()
@@ -459,3 +461,94 @@ async def test_draft_milestone_deliverable_returns_structured_markdown(
     assert body["language"] == "vi"
     assert len(body["sections"]) == 3
     assert "# Mô hình Dự toán Ngân sách CNTT 3 năm" in body["markdown_content"]
+
+
+async def test_single_active_roadmap_overwrites_previous_roadmap_and_skill_gap(
+    client: AsyncClient,
+) -> None:
+    """Creating a new roadmap must atomically overwrite prior roadmaps and stale skill gaps."""
+    user_id = uuid.uuid4()
+    supabase_uid = uuid.uuid4()
+    user = User(
+        id=user_id,
+        supabase_uid=supabase_uid,
+        email="overwrite@careeros.ai",
+        full_name="Trần Mạnh Hùng",
+        user_class="it_manager",
+        is_active=True,
+    )
+
+    executed_statements: list[str] = []
+
+    async def capture_execute(stmt):  # type: ignore[no-untyped-def]
+        executed_statements.append(str(stmt))
+        return MagicMock(rowcount=1)
+
+    mock_db = MagicMock()
+    mock_db.scalar = AsyncMock(return_value=user)
+    mock_db.execute = AsyncMock(side_effect=capture_execute)
+    mock_db.add = MagicMock()
+    mock_db.flush = AsyncMock()
+    mock_db.commit = AsyncMock()
+
+    roadmap_payload = {
+        "roadmap": _twelve_milestones(),
+        "certification_suggestions": [
+            {
+                "name": "CISM",
+                "issuer": "ISACA",
+                "target_quarter": "Q2",
+                "priority": "high",
+                "reason": "Executive security governance.",
+            },
+            {
+                "name": "ITIL 4 Managing Professional",
+                "issuer": "AXELOS",
+                "target_quarter": "Q3",
+                "priority": "medium",
+                "reason": "Enterprise IT service management.",
+            },
+        ],
+    }
+    provider = FakeProvider(AIProviderName.OPENAI, roadmap_payload)
+    gateway = AIGatewayService(
+        providers={
+            AIProviderName.OPENAI: provider,
+            AIProviderName.ANTHROPIC: provider,
+            AIProviderName.GOOGLE: provider,
+            AIProviderName.OLLAMA: provider,
+        }
+    )
+    mock_store = MagicMock()
+    mock_store.search_role_benchmarks = AsyncMock(return_value=[])
+
+    app.dependency_overrides[get_db] = lambda: mock_db
+    app.dependency_overrides[get_career_service] = lambda: CareerService(
+        ai_gateway=gateway,
+        benchmark_store=mock_store,
+    )
+
+    with patch(
+        "app.modules.career.service.ProfileService.get_full_profile",
+        new=AsyncMock(return_value=_sample_profile()),
+    ):
+        resp = await client.post(
+            "/api/v1/career/roadmap",
+            headers={"Authorization": f"Bearer {_make_jwt(str(supabase_uid))}"},
+            json={
+                "current_role": "IT Specialist",
+                "target_role": "IT Director",
+            },
+        )
+
+    assert resp.status_code == 200
+    assert any("DELETE FROM skill_gaps" in s for s in executed_statements)
+    assert any("DELETE FROM career_roadmaps" in s for s in executed_statements)
+    # Only 1 CareerRoadmap row added (plus audit log / ai usage records)
+    added_roadmaps = [
+        call.args[0]
+        for call in mock_db.add.call_args_list
+        if isinstance(call.args[0], CareerRoadmap)
+    ]
+    assert len(added_roadmaps) == 1
+    assert added_roadmaps[0].target_role == "IT Director"

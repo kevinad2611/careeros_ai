@@ -297,7 +297,7 @@ export function CareerCoachWorkspace() {
         />
       ) : (
         <div className="space-y-5">
-          <div className="flex gap-2 overflow-x-auto border-b border-border pb-2">
+          <div className="flex flex-wrap gap-2 border-b border-border pb-2">
             {(
               [
                 { id: "roadmap", label: t.tabs.roadmap },
@@ -310,7 +310,7 @@ export function CareerCoachWorkspace() {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  "min-h-[40px] whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors",
+                  "min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-[40px] sm:px-4 sm:py-2 sm:text-sm",
                   activeTab === tab.id
                     ? "bg-primary text-white"
                     : "text-text-secondary hover:bg-surface-muted hover:text-foreground",

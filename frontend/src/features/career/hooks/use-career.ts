@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { CAREER_CONTEXT_KEY } from "@/features/career-context/hooks";
 import { SUBSCRIPTION_STATUS_QUERY_KEY } from "@/features/subscription/hooks/use-subscription";
 import { ApiClientError } from "@/lib/api-client";
 import { getCareerDict, useI18n } from "@/lib/i18n";
@@ -31,6 +32,7 @@ export function useGenerateRoadmapMutation() {
     mutationFn: generateCareerRoadmap,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CAREER_STATE_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: CAREER_CONTEXT_KEY });
       void queryClient.invalidateQueries({ queryKey: SUBSCRIPTION_STATUS_QUERY_KEY });
       toast.success(t.roadmapSuccess);
     },
@@ -51,6 +53,7 @@ export function useAnalyzeSkillGapMutation() {
     mutationFn: analyzeSkillGapRequest,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CAREER_STATE_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: CAREER_CONTEXT_KEY });
       void queryClient.invalidateQueries({ queryKey: SUBSCRIPTION_STATUS_QUERY_KEY });
       toast.success(t.skillGapSuccess);
     },
@@ -71,6 +74,7 @@ export function useToggleMilestoneMutation() {
     mutationFn: toggleRoadmapMilestoneRequest,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CAREER_STATE_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: CAREER_CONTEXT_KEY });
     },
     onError: (error) => {
       const msg = error instanceof ApiClientError ? error.message : t.milestoneError;

@@ -16,13 +16,15 @@ import {
   GitBranch,
   Layers,
   Lock,
+  Menu,
   ShieldCheck,
   Sliders,
   Users,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,8 +41,10 @@ interface AdminShellProps {
 export function AdminShell({ children }: AdminShellProps) {
   const pathname = usePathname();
   const { locale } = useI18n();
+  const isVi = locale === "vi";
   const t = getAdminDict(locale);
   const permsQuery = useAdminPermissionsQuery();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (permsQuery.isLoading) {
     return (
@@ -74,114 +78,152 @@ export function AdminShell({ children }: AdminShellProps) {
   }
 
   const permSet = new Set(permsQuery.data.permissions);
-  const navItems = [
+
+  const navGroups = [
     {
-      href: "/admin",
-      label: t.nav.dashboard,
-      icon: Activity,
-      required: "admin.dashboard:read",
+      title: isVi ? "Vận hành & Doanh thu" : "Operations & Revenue",
+      items: [
+        { href: "/admin", label: t.nav.dashboard, icon: Activity, required: "admin.dashboard:read" },
+        { href: "/admin/plans", label: t.nav.plans, icon: Layers, required: "plans:read" },
+        {
+          href: "/admin/reconciliations",
+          label: t.nav.reconciliations,
+          icon: Building2,
+          required: "payments:read",
+        },
+        {
+          href: "/admin/payment-gateways",
+          label: isVi ? "Cổng Thanh toán" : "Payment Gateways",
+          icon: CreditCard,
+          required: "payments:read",
+        },
+        {
+          href: "/admin/revenue",
+          label: isVi ? "Phân tích Doanh thu" : "Revenue Analytics",
+          icon: DollarSign,
+          required: "payments:read",
+        },
+        {
+          href: "/admin/ai-ops",
+          label: isVi ? "Vận hành AI (FinOps)" : "AI Operations (FinOps)",
+          icon: Cpu,
+          required: "ai_governance:read",
+        },
+      ],
     },
     {
-      href: "/admin/plans",
-      label: t.nav.plans,
-      icon: Layers,
-      required: "plans:read",
+      title: isVi ? "Nghề nghiệp & Master Data" : "Career & Master Data",
+      items: [
+        {
+          href: "/admin/taxonomy",
+          label: t.nav.taxonomy,
+          icon: FolderTree,
+          required: "master_data:read",
+        },
+        {
+          href: "/admin/occupations",
+          label: isVi ? "Nghề nghiệp L4 & Cấp bậc" : "Occupations L4 & Levels",
+          icon: Briefcase,
+          required: "master_data:read",
+        },
+        {
+          href: "/admin/career-paths",
+          label: isVi ? "Đồ thị Lộ trình & Pháp lý" : "Career Paths & Licensing",
+          icon: GitBranch,
+          required: "master_data:read",
+        },
+        {
+          href: "/admin/career-reviews",
+          label: isVi ? "Thẩm định & Xuất bản" : "Review & Publication",
+          icon: CheckSquare,
+          required: "master_data:read",
+        },
+      ],
     },
     {
-      href: "/admin/reconciliations",
-      label: t.nav.reconciliations,
-      icon: Building2,
-      required: "payments:read",
+      title: isVi ? "Hệ thống & Bảo mật" : "System & Security",
+      items: [
+        { href: "/admin/flags", label: t.nav.flags, icon: Flag, required: "feature_flags:read" },
+        { href: "/admin/configs", label: t.nav.configs, icon: Sliders, required: "configs:read" },
+        {
+          href: "/admin/backups",
+          label: isVi ? "Sao lưu & Khôi phục DB" : "DB Backup & Restore",
+          icon: Database,
+          required: "configs:read",
+        },
+        { href: "/admin/users", label: t.nav.users, icon: Users, required: "users:read" },
+        { href: "/admin/audit", label: t.nav.audit, icon: FileSearch, required: "audit_logs:read" },
+      ],
     },
-    {
-      href: "/admin/payment-gateways",
-      label: locale === "vi" ? "Cổng Thanh toán" : "Payment Gateways",
-      icon: CreditCard,
-      required: "payments:read",
-    },
-    {
-      href: "/admin/revenue",
-      label: locale === "vi" ? "Phân tích Doanh thu" : "Revenue Analytics",
-      icon: DollarSign,
-      required: "payments:read",
-    },
-    {
-      href: "/admin/ai-ops",
-      label: locale === "vi" ? "Vận hành AI (FinOps)" : "AI Operations (FinOps)",
-      icon: Cpu,
-      required: "ai_governance:read",
-    },
-    {
-      href: "/admin/taxonomy",
-      label: t.nav.taxonomy,
-      icon: FolderTree,
-      required: "master_data:read",
-    },
-    {
-      href: "/admin/occupations",
-      label: locale === "vi" ? "Nghề nghiệp L4 & Cấp bậc" : "Occupations L4 & Levels",
-      icon: Briefcase,
-      required: "master_data:read",
-    },
-    {
-      href: "/admin/career-paths",
-      label: locale === "vi" ? "Đồ thị Lộ trình & Pháp lý" : "Career Paths & Licensing",
-      icon: GitBranch,
-      required: "master_data:read",
-    },
-    {
-      href: "/admin/career-reviews",
-      label: locale === "vi" ? "Thẩm định & Xuất bản" : "Review & Publication",
-      icon: CheckSquare,
-      required: "master_data:read",
-    },
-    {
-      href: "/admin/flags",
-      label: t.nav.flags,
-      icon: Flag,
-      required: "feature_flags:read",
-    },
-    {
-      href: "/admin/configs",
-      label: t.nav.configs,
-      icon: Sliders,
-      required: "configs:read",
-    },
-    {
-      href: "/admin/backups",
-      label: locale === "vi" ? "Sao lưu & Khôi phục DB" : "DB Backup & Restore",
-      icon: Database,
-      required: "configs:read",
-    },
-    {
-      href: "/admin/users",
-      label: t.nav.users,
-      icon: Users,
-      required: "users:read",
-    },
-    {
-      href: "/admin/audit",
-      label: t.nav.audit,
-      icon: FileSearch,
-      required: "audit_logs:read",
-    },
-  ].filter((item) => permSet.has(item.required));
+  ]
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => permSet.has(item.required)),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const renderNav = (onNavigate?: () => void) => (
+    <nav aria-label={t.brandTitle} className="space-y-4">
+      {navGroups.map((group) => (
+        <div key={group.title} className="space-y-1">
+          <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+            {group.title}
+          </p>
+          <div className="flex flex-col gap-0.5">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const active = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+                    active
+                      ? "border-primary/40 bg-primary-soft/80 text-primary"
+                      : "border-transparent text-text-secondary hover:border-border hover:bg-surface hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 leading-snug">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen overflow-x-clip bg-background">
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 w-9 shrink-0 p-0 lg:hidden"
+              aria-label={isVi ? "Mở menu quản trị" : "Open admin menu"}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </Button>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white">
               <ShieldCheck className="h-4 w-4" />
             </span>
-            <span className="text-sm font-bold text-foreground">{t.brandTitle}</span>
-            <Badge variant="ai" className="text-[11px]">
+            <span className="truncate whitespace-nowrap text-sm font-bold text-foreground">
+              <span className="sm:hidden">Control Panel</span>
+              <span className="hidden sm:inline">{t.brandTitle}</span>
+            </span>
+            <Badge variant="ai" className="hidden shrink-0 text-[11px] md:inline-flex">
               {t.brandBadge}
             </Badge>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="hidden flex-wrap gap-1 sm:flex">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="hidden flex-wrap gap-1 md:flex">
               {permsQuery.data.roles.map((r) => (
                 <Badge key={r} variant="outline" className="font-mono text-[10px]">
                   {r}
@@ -189,42 +231,48 @@ export function AdminShell({ children }: AdminShellProps) {
               ))}
             </div>
             <LanguageSwitcher />
-            <Button size="sm" variant="outline" asChild>
-              <Link href="/dashboard">
-                <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-                {t.backToApp}
+            <Button size="sm" variant="outline" className="h-9 shrink-0 px-2.5 sm:px-3" asChild>
+              <Link href="/dashboard" aria-label={t.backToApp}>
+                <ArrowLeft className="h-3.5 w-3.5 sm:mr-1.5" />
+                <span className="hidden whitespace-nowrap sm:inline">{t.backToApp}</span>
               </Link>
             </Button>
           </div>
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
-        <aside className="lg:col-span-3">
-          <nav aria-label={t.brandTitle} className="flex flex-col gap-1.5">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-colors",
-                    active
-                      ? "border-primary bg-primary-soft/80 text-primary"
-                      : "border-transparent text-text-secondary hover:border-border hover:bg-surface hover:text-foreground",
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </aside>
+      {/* Mobile Slide-Over Drawer */}
+      {mobileMenuOpen ? (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-r border-border bg-surface p-4 shadow-xl">
+            <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
+              <span className="text-sm font-bold text-foreground">{t.brandTitle}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            {renderNav(() => setMobileMenuOpen(false))}
+          </aside>
+        </div>
+      ) : null}
 
-        <main className="min-w-0 lg:col-span-9">{children}</main>
+      <div className="mx-auto flex max-w-7xl gap-6 px-3 py-5 sm:px-6 lg:py-6">
+        <aside className="hidden w-60 shrink-0 lg:block">
+          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-1">
+            {renderNav()}
+          </div>
+        </aside>
+        <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>
   );

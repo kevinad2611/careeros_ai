@@ -490,9 +490,9 @@ export function AdminBackupsView() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-end gap-4 sm:grid-cols-2">
               <label className="space-y-1 text-sm">
-                <span className="font-medium text-foreground">
+                <span className="block font-medium text-foreground">
                   {isVi ? "Ngày tạo Master hằng tháng" : "Master Backup Day (1–28)"}
                 </span>
                 <Input
@@ -506,8 +506,8 @@ export function AdminBackupsView() {
               </label>
 
               <label className="space-y-1 text-sm">
-                <span className="font-medium text-foreground">
-                  {isVi ? "Giờ tạo backup hằng ngày (HH:MM)" : "Daily Backup Time"}
+                <span className="block font-medium text-foreground">
+                  {isVi ? "Giờ sao lưu hằng ngày (HH:MM)" : "Daily Backup Time"}
                 </span>
                 <Input
                   value={backupTime}
@@ -518,7 +518,7 @@ export function AdminBackupsView() {
               </label>
 
               <label className="space-y-1 text-sm">
-                <span className="font-medium text-foreground">
+                <span className="block font-medium text-foreground">
                   {isVi ? "Số tháng giữ liên tiếp" : "Retention Months"}
                 </span>
                 <Input
@@ -531,8 +531,8 @@ export function AdminBackupsView() {
                 />
               </label>
 
-              <label className="space-y-1 text-sm">
-                <span className="font-medium text-foreground">
+              <label className="space-y-1 text-sm sm:col-span-2">
+                <span className="block font-medium text-foreground">
                   {isVi ? "Nơi lưu trữ" : "Storage Mode"}
                 </span>
                 <select
@@ -619,50 +619,56 @@ export function AdminBackupsView() {
           </CardHeader>
           <CardContent className="space-y-3">
             <Button
-              className="w-full justify-start"
+              className="h-auto min-h-10 w-full justify-start whitespace-normal py-2.5 text-left leading-snug"
               onClick={() => void handleRunBackup("master")}
               disabled={!canWrite || busyAction !== null}
             >
-              <Database className="mr-2 h-4 w-4" />
-              {busyAction === "run_master"
-                ? isVi
-                  ? "Đang tạo Master Backup (AES-256-GCM)..."
-                  : "Creating Master Backup..."
-                : isVi
-                  ? "1. Tạo Master Backup ngay (Toàn bộ DB)"
-                  : "1. Create Master Backup Now"}
+              <Database className="mr-2 h-4 w-4 shrink-0" />
+              <span>
+                {busyAction === "run_master"
+                  ? isVi
+                    ? "Đang tạo Master Backup (AES-256-GCM)..."
+                    : "Creating Master Backup..."
+                  : isVi
+                    ? "1. Tạo Master Backup ngay (Toàn bộ DB)"
+                    : "1. Create Master Backup Now"}
+              </span>
             </Button>
 
             <Button
               variant="outline"
-              className="w-full justify-start"
+              className="h-auto min-h-10 w-full justify-start whitespace-normal py-2.5 text-left leading-snug"
               onClick={() => void handleRunBackup("daily")}
               disabled={!canWrite || busyAction !== null}
             >
-              <FolderArchive className="mr-2 h-4 w-4" />
-              {busyAction === "run_daily"
-                ? isVi
-                  ? "Đang trích xuất Daily Delta..."
-                  : "Creating Daily Delta..."
-                : isVi
-                  ? "2. Tạo Daily Delta Backup ngay (Dữ liệu phát sinh)"
-                  : "2. Create Daily Delta Backup Now"}
+              <FolderArchive className="mr-2 h-4 w-4 shrink-0" />
+              <span>
+                {busyAction === "run_daily"
+                  ? isVi
+                    ? "Đang trích xuất Daily Delta..."
+                    : "Creating Daily Delta..."
+                  : isVi
+                    ? "2. Tạo Daily Delta Backup ngay (Dữ liệu phát sinh)"
+                    : "2. Create Daily Delta Backup Now"}
+              </span>
             </Button>
 
             <Button
               variant="outline"
-              className="w-full justify-start border-amber-300 text-amber-800 hover:bg-amber-50 dark:text-amber-300"
+              className="h-auto min-h-10 w-full justify-start whitespace-normal border-amber-300 py-2.5 text-left leading-snug text-amber-800 hover:bg-amber-50 dark:text-amber-300"
               onClick={() => void handlePrune()}
               disabled={!canWrite || busyAction !== null}
             >
-              <Trash2 className="mr-2 h-4 w-4" />
-              {busyAction === "prune"
-                ? isVi
-                  ? "Đang dọn dẹp..."
-                  : "Pruning..."
-                : isVi
-                  ? `3. Dọn dẹp bản sao lưu cũ (> ${retentionMonths} tháng liền kề)`
-                  : `3. Prune Old Backups (> ${retentionMonths} months)`}
+              <Trash2 className="mr-2 h-4 w-4 shrink-0" />
+              <span>
+                {busyAction === "prune"
+                  ? isVi
+                    ? "Đang dọn dẹp..."
+                    : "Pruning..."
+                  : isVi
+                    ? `3. Dọn dẹp bản sao lưu cũ (> ${retentionMonths} tháng liền kề)`
+                    : `3. Prune Old Backups (> ${retentionMonths} months)`}
+              </span>
             </Button>
 
             <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-text-secondary">
