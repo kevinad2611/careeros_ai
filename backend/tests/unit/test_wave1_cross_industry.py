@@ -177,3 +177,45 @@ async def test_w1_upsert_user_position_preserves_career_switch_history() -> None
     assert pos.education_status == "vocational"
     assert db.execute.await_count == 1  # archived previous current row(s)
     assert db.commit.await_count == 1
+
+
+async def test_standardized_job_role_admin_crud_and_audit() -> None:
+    """Admin can create and list standardized job roles with RBAC audit logging."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from app.modules.career_domain.schemas import CreateJobRoleRequest
+
+    db = MagicMock()
+    db.scalar = AsyncMock(return_value=None)
+    db.scalars = AsyncMock(return_value=MagicMock(all=MagicMock(return_value=[])))
+    db.execute = AsyncMock(return_value=MagicMock(all=MagicMock(return_value=[])))
+    db.add = MagicMock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+
+    admin_user = SimpleNamespace(id=uuid.uuid4(), email="admin@careeros.ai")
+    ctx = SimpleNamespace(user=admin_user, roles=["super_admin"])
+
+    with patch(
+        "app.modules.career_domain.service.record_admin_audit",
+        new=AsyncMock(),
+    ) as audit_spy:
+        created = await CareerDomainService.create_job_role(
+            db,
+            ctx,
+            CreateJobRoleRequest(
+                code="cloud-architect-vn",
+                name_vi="Kiến trúc sư Đám mây",
+                name_en="Cloud Architect",
+                career_track="ic",
+                occupation_codes=["it-manager-director"],
+                reason="Standardize cloud architecture role for L4 catalog",
+            ),
+        )
+
+    assert created.code == "cloud-architect-vn"
+    assert created.name_vi == "Kiến trúc sư Đám mây"
+    assert created.career_track == "ic"
+    audit_spy.assert_awaited_once()
+    assert db.commit.await_count == 1

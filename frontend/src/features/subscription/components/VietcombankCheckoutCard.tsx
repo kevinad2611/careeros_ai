@@ -14,6 +14,7 @@ import {
   QrCode,
   RefreshCw,
   ShieldCheck,
+  XCircle,
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -132,6 +133,7 @@ export function VietcombankCheckoutCard({
   const [selectedGatewayCode, setSelectedGatewayCode] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const notifiedPaidOrderRef = useRef<string | null>(null);
+  const syncedExpiredOrderRef = useRef<string | null>(null);
 
   const gatewaysQuery = useQuery<GatewayOption[]>({
     queryKey: ["billing", "gateways"],
@@ -299,6 +301,46 @@ export function VietcombankCheckoutCard({
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Request failed"),
   });
+
+  const cancelOrderMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      const res = await apiRequest<BillingOrder>(`/billing/orders/${orderId}/cancel`, {
+        method: "POST",
+      });
+      return res.data;
+    },
+    onSuccess: (order) => {
+      setNowMs(Date.now());
+      setActiveOrderId(null);
+      queryClient.invalidateQueries({ queryKey: ["billing", "orders"] });
+      toast.info(
+        isVi
+          ? `Đã hủy đơn ${order.order_code} đồng bộ trên CareerOS và cổng thanh toán.`
+          : `Order ${order.order_code} cancelled on both CareerOS and payment gateway.`,
+      );
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Cancel failed"),
+  });
+
+  // Immediately trigger server-side expiry + payOS remote cancel the moment countdown hits 00:00
+  useEffect(() => {
+    if (
+      isLocallyExpired &&
+      matchingOrder &&
+      syncedExpiredOrderRef.current !== matchingOrder.id
+    ) {
+      syncedExpiredOrderRef.current = matchingOrder.id;
+      void apiRequest<BillingOrder>(`/billing/orders/${matchingOrder.id}`, {
+        method: "GET",
+      })
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ["billing", "orders"] });
+        })
+        .catch(() => {
+          // Best-effort sync; backend sweeper/list will retry safely.
+        });
+    }
+  }, [isLocallyExpired, matchingOrder, queryClient]);
 
   function copyValue(key: string, value: string) {
     if (!value || typeof navigator === "undefined") return;
@@ -592,7 +634,7 @@ export function VietcombankCheckoutCard({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={checkStatusMutation.isPending}
+                  disabled={checkStatusMutation.isPending || cancelOrderMutation.isPending}
                   onClick={() => checkStatusMutation.mutate(matchingOrder.id)}
                 >
                   <RefreshCw
@@ -601,6 +643,17 @@ export function VietcombankCheckoutCard({
                     }`}
                   />
                   {isVi ? "Kiểm tra ngay" : "Check Now"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-error hover:bg-error/10 hover:text-error"
+                  disabled={cancelOrderMutation.isPending || checkStatusMutation.isPending}
+                  onClick={() => cancelOrderMutation.mutate(matchingOrder.id)}
+                >
+                  <XCircle className="mr-1 h-3.5 w-3.5" />
+                  {isVi ? "Hủy đơn" : "Cancel"}
                 </Button>
               </div>
             </div>

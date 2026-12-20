@@ -11,10 +11,10 @@ import { UpgradePaywallModal } from "@/components/shared/UpgradePaywallModal";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCareerContextQuery } from "@/features/career-context/hooks";
+import { StandardizedRoleSelect } from "@/features/career-context/StandardizedRoleSelect";
 import { CareerTaxonomySelector } from "@/features/profile/components/CareerTaxonomySelector";
 import { useUserProfileQuery } from "@/features/profile/hooks/use-profile";
 import { getTaxonomyBreadcrumb } from "@/features/profile/taxonomy";
@@ -172,11 +172,14 @@ export function CareerCoachWorkspace() {
             <div className="grid gap-3 lg:grid-cols-12">
               <div className="space-y-1.5 lg:col-span-5">
                 <Label htmlFor="career-current-role">{t.currentRoleLabel}</Label>
-                <Input
+                <StandardizedRoleSelect
                   id="career-current-role"
                   value={currentRole}
-                  onChange={(e) => setCurrentRole(e.target.value)}
-                  placeholder={t.currentRolePlaceholder}
+                  occupationCode={careerCtxQuery.data?.occupation_code}
+                  placeholderVi="-- Chọn vị trí hiện tại chuẩn --"
+                  placeholderEn="-- Select standardized current role --"
+                  onChange={setCurrentRole}
+                  disabled={isGenerating}
                 />
               </div>
 
@@ -186,11 +189,14 @@ export function CareerCoachWorkspace() {
 
               <div className="space-y-1.5 lg:col-span-6">
                 <Label htmlFor="career-target-role">{t.targetRoleLabel}</Label>
-                <Input
+                <StandardizedRoleSelect
                   id="career-target-role"
                   value={targetRole}
-                  onChange={(e) => setTargetRole(e.target.value)}
-                  placeholder={t.targetRolePlaceholder}
+                  occupationCode={careerCtxQuery.data?.occupation_code}
+                  placeholderVi="-- Chọn vị trí mục tiêu chuẩn --"
+                  placeholderEn="-- Select standardized target role --"
+                  onChange={setTargetRole}
+                  disabled={isGenerating}
                 />
               </div>
             </div>

@@ -1,14 +1,18 @@
 import hashlib
 import hmac
 import json
+import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
 from app.core.config import Settings, get_settings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -195,9 +199,14 @@ class PayOSGatewayAdapter(PaymentGatewayAdapter):
         order_code: str,
         amount_vnd: int,
         description: str,
+        expires_at: datetime | None = None,
         settings: Settings | None = None,
     ) -> GatewayPaymentInitResult:
-        """Create a real payOS v2 payment link returning checkoutUrl + VietQR payload."""
+        """Create a real payOS v2 payment link returning checkoutUrl + VietQR payload.
+
+        Sets `expiredAt` (Unix timestamp in seconds) so payOS automatically expires the
+        remote payment link and QR at the exact same timestamp as the CareerOS order.
+        """
         cfg = settings or get_settings()
         if not self.is_bank_config_ready(cfg):
             return GatewayPaymentInitResult(
@@ -223,7 +232,7 @@ class PayOSGatewayAdapter(PaymentGatewayAdapter):
             return_url=cfg.payos_return_url,
             checksum_key=cfg.payos_checksum_key.strip(),
         )
-        body = {
+        body: dict[str, Any] = {
             "orderCode": numeric_order_code,
             "amount": amount_vnd,
             "description": clean_desc,
@@ -231,6 +240,8 @@ class PayOSGatewayAdapter(PaymentGatewayAdapter):
             "returnUrl": cfg.payos_return_url,
             "signature": signature,
         }
+        if expires_at is not None:
+            body["expiredAt"] = int(expires_at.timestamp())
         headers = {
             "x-client-id": cfg.payos_client_id.strip(),
             "x-api-key": cfg.payos_api_key.strip(),
@@ -271,6 +282,7 @@ class PayOSGatewayAdapter(PaymentGatewayAdapter):
             "checkout_url": data.get("checkoutUrl"),
             "payment_link_id": data.get("paymentLinkId"),
             "payos_order_code": numeric_order_code,
+            "payos_expired_at": int(expires_at.timestamp()) if expires_at else None,
             "qr_raw": qr_raw,
             "order_code": order_code,
             "payment_reference": clean_desc,
@@ -281,6 +293,85 @@ class PayOSGatewayAdapter(PaymentGatewayAdapter):
             bank_snapshot=snapshot,
             provider_txn_id=str(data.get("paymentLinkId") or numeric_order_code),
         )
+
+    async def get_payment_link_status_async(
+        self,
+        *,
+        order_code_or_id: int | str,
+        settings: Settings | None = None,
+    ) -> dict[str, Any] | None:
+        """Query authoritative payment link status from payOS API v2 over HTTPS."""
+        cfg = settings or get_settings()
+        if not self.is_bank_config_ready(cfg):
+            return None
+        headers = {
+            "x-client-id": cfg.payos_client_id.strip(),
+            "x-api-key": cfg.payos_api_key.strip(),
+        }
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(
+                    f"{cfg.payos_api_base_url.rstrip('/')}/v2/payment-requests/{order_code_or_id}",
+                    headers=headers,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+            if str(payload.get("code", "")) != "00" or not isinstance(payload.get("data"), dict):
+                return None
+            data = payload["data"]
+            return {
+                "status": str(data.get("status") or "").upper(),
+                "amount": int(data.get("amount") or 0),
+                "amount_paid": int(data.get("amountPaid") or 0),
+                "amount_remaining": int(data.get("amountRemaining") or 0),
+            }
+        except Exception as exc:
+            logger.warning(
+                "payOS status query failed for order %s: %s",
+                order_code_or_id,
+                type(exc).__name__,
+            )
+            return None
+
+    async def cancel_payment_link_async(
+        self,
+        *,
+        order_code_or_id: int | str,
+        reason: str = "Order expired on CareerOS AI",
+        settings: Settings | None = None,
+    ) -> dict[str, Any]:
+        """Cancel a pending payOS v2 payment link so QR & checkout URL cannot hang."""
+        cfg = settings or get_settings()
+        if not self.is_bank_config_ready(cfg):
+            return {"ok": False, "remote_status": "UNCONFIGURED"}
+        headers = {
+            "x-client-id": cfg.payos_client_id.strip(),
+            "x-api-key": cfg.payos_api_key.strip(),
+            "Content-Type": "application/json",
+        }
+        clean_reason = (reason or "Order expired on CareerOS AI").strip()[:200]
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.post(
+                    f"{cfg.payos_api_base_url.rstrip('/')}/v2/payment-requests/{order_code_or_id}/cancel",
+                    json={"cancellationReason": clean_reason},
+                    headers=headers,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+            code = str(payload.get("code", ""))
+            data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+            remote_status = str(data.get("status") or "").upper()
+            if code == "00" or remote_status in {"CANCELLED", "EXPIRED"}:
+                return {"ok": True, "remote_status": remote_status or "CANCELLED"}
+            return {"ok": False, "remote_status": remote_status or code}
+        except Exception as exc:
+            logger.warning(
+                "payOS cancel failed for order %s: %s",
+                order_code_or_id,
+                type(exc).__name__,
+            )
+            return {"ok": False, "remote_status": "ERROR"}
 
     def query_status(self, *, provider_txn_id: str) -> str:
         return "pending"

@@ -3,6 +3,7 @@
 import {
   Activity,
   ArrowLeft,
+  BadgeCheck,
   Briefcase,
   Building2,
   CheckSquare,
@@ -124,6 +125,12 @@ export function AdminShell({ children }: AdminShellProps) {
           href: "/admin/occupations",
           label: isVi ? "Nghề nghiệp L4 & Cấp bậc" : "Occupations L4 & Levels",
           icon: Briefcase,
+          required: "master_data:read",
+        },
+        {
+          href: "/admin/job-roles",
+          label: isVi ? "Chức danh Chuẩn (Roles)" : "Standardized Job Roles",
+          icon: BadgeCheck,
           required: "master_data:read",
         },
         {

@@ -267,3 +267,192 @@ async def test_sepay_webhook_rejects_bad_apikey_and_activates_valid_payment() ->
     )
     assert res["status"] == "paid"
     assert order.status == "paid"
+
+
+async def test_payos_create_payment_link_sends_expired_at_timestamp() -> None:
+    """create_payment_link_async must send Unix timestamp expiredAt to payOS API v2."""
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    cfg = Settings(
+        payos_client_id="cid-test",
+        payos_api_key="key-test",
+        payos_checksum_key="checksum-test-secret",
+    )
+    adapter = PayOSGatewayAdapter()
+    expires = datetime.now(UTC) + timedelta(minutes=30)
+    captured_body: dict[str, object] = {}
+
+    class FakeResp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return {
+                "code": "00",
+                "desc": "success",
+                "data": {
+                    "bin": "970422",
+                    "accountNumber": "0938758139",
+                    "accountName": "TRAN MANH HUNG",
+                    "checkoutUrl": "https://pay.payos.vn/web/test-link",
+                    "paymentLinkId": "pl-123",
+                    "qrCode": "000201010212",
+                },
+            }
+
+    class FakeClient:
+        async def __aenter__(self) -> "FakeClient":
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            return None
+
+        async def post(
+            self, url: str, *, json: dict[str, object], headers: dict[str, str]
+        ) -> FakeResp:
+            captured_body.update(json)
+            return FakeResp()
+
+    with patch("app.modules.billing.adapters.httpx.AsyncClient", return_value=FakeClient()):
+        result = await adapter.create_payment_link_async(
+            numeric_order_code=7727399999,
+            order_code="ORD-20261220-TEST01",
+            amount_vnd=99000,
+            description="COS7727399999",
+            expires_at=expires,
+            settings=cfg,
+        )
+
+    assert captured_body["expiredAt"] == int(expires.timestamp())
+    assert result.bank_snapshot["payos_expired_at"] == int(expires.timestamp())
+
+
+async def test_payos_sync_never_cancels_already_paid_order_and_cancels_pending() -> None:
+    """Security: check GET status first; never cancel PAID; cancel PENDING & stamp synced."""
+    from unittest.mock import patch
+
+    from app.modules.billing.models import PaymentAttempt
+
+    cfg = Settings(
+        payos_client_id="cid-test",
+        payos_api_key="key-test",
+        payos_checksum_key="checksum-test-secret",
+    )
+    now = datetime.now(UTC)
+
+    # Case 1: Remote reports PAID -> must NOT call cancel, must NOT mark expired
+    paid_order = Order(
+        id=uuid.uuid4(),
+        order_code="ORD-20261220-PAID01",
+        user_id=uuid.uuid4(),
+        plan_version_id=uuid.uuid4(),
+        plan_code="monthly_premium",
+        amount_vnd=99000,
+        currency="VND",
+        gateway_code="payos",
+        payment_reference="COS7727300001",
+        status="pending",
+        created_at=now,
+        updated_at=now,
+    )
+    paid_attempt = PaymentAttempt(
+        id=uuid.uuid4(),
+        order_id=paid_order.id,
+        gateway_code="payos",
+        idempotency_key="idem-paid-1",
+        amount_vnd=99000,
+        status="pending",
+        bank_snapshot={"payos_order_code": 7727300001, "bank_config_ready": True},
+        created_at=now,
+        updated_at=now,
+    )
+    cancel_spy = AsyncMock(return_value={"ok": True, "remote_status": "CANCELLED"})
+    with (
+        patch.object(
+            PayOSGatewayAdapter,
+            "get_payment_link_status_async",
+            new=AsyncMock(
+                return_value={
+                    "status": "PAID",
+                    "amount": 99000,
+                    "amount_paid": 99000,
+                    "amount_remaining": 0,
+                }
+            ),
+        ),
+        patch.object(PayOSGatewayAdapter, "cancel_payment_link_async", new=cancel_spy),
+    ):
+        changed = await BillingService._sync_payos_order_remote_cancel(
+            MagicMock(),
+            order=paid_order,
+            attempt=paid_attempt,
+            target_local_status="expired",
+            reason="Order expired on CareerOS AI",
+            settings=cfg,
+        )
+    assert changed is False
+    assert paid_order.status == "pending"
+    cancel_spy.assert_not_awaited()
+
+    # Case 2: Remote reports PENDING -> must call cancel and stamp payos_remote_synced=True
+    exp_order = Order(
+        id=uuid.uuid4(),
+        order_code="ORD-20261220-EXP002",
+        user_id=uuid.uuid4(),
+        plan_version_id=uuid.uuid4(),
+        plan_code="monthly_premium",
+        amount_vnd=99000,
+        currency="VND",
+        gateway_code="payos",
+        payment_reference="COS7727300002",
+        status="pending",
+        created_at=now,
+        updated_at=now,
+    )
+    exp_attempt = PaymentAttempt(
+        id=uuid.uuid4(),
+        order_id=exp_order.id,
+        gateway_code="payos",
+        idempotency_key="idem-exp-2",
+        amount_vnd=99000,
+        status="pending",
+        qr_payload="https://img.vietqr.io/image/fake.png",
+        bank_snapshot={
+            "payos_order_code": 7727300002,
+            "checkout_url": "https://pay.payos.vn/web/fake",
+            "bank_config_ready": True,
+        },
+        created_at=now,
+        updated_at=now,
+    )
+    with (
+        patch.object(
+            PayOSGatewayAdapter,
+            "get_payment_link_status_async",
+            new=AsyncMock(
+                return_value={
+                    "status": "PENDING",
+                    "amount": 99000,
+                    "amount_paid": 0,
+                    "amount_remaining": 99000,
+                }
+            ),
+        ),
+        patch.object(PayOSGatewayAdapter, "cancel_payment_link_async", new=cancel_spy),
+    ):
+        changed_exp = await BillingService._sync_payos_order_remote_cancel(
+            MagicMock(),
+            order=exp_order,
+            attempt=exp_attempt,
+            target_local_status="expired",
+            reason="Order expired on CareerOS AI",
+            settings=cfg,
+        )
+    assert changed_exp is True
+    assert exp_order.status == "expired"
+    assert exp_attempt.status == "expired"
+    assert exp_attempt.bank_snapshot["payos_remote_synced"] is True
+    cancel_spy.assert_awaited_once()
+    # Security check: non-pending orders must NEVER expose QR or checkout URL
+    assert BillingService._build_bank_instruction(exp_order, exp_attempt) is None

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { getProfileDict, useI18n } from "@/lib/i18n";
 import type { ExperienceItem } from "../schemas";
 
@@ -146,11 +147,15 @@ export function ExperiencesTab({ items, onChange }: ExperiencesTabProps) {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor={`exp-desc-${index}`}>{t.description}</Label>
-                <textarea
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor={`exp-desc-${index}`}>{t.description}</Label>
+                  <span className="font-mono text-[11px] text-text-muted">
+                    {(exp.description ?? "").length} {isVi ? "ký tự" : "chars"}
+                  </span>
+                </div>
+                <Textarea
                   id={`exp-desc-${index}`}
                   name={`exp_desc_${index}`}
-                  rows={3}
                   value={exp.description ?? ""}
                   onChange={(e) => handleUpdate(index, { description: e.target.value || null })}
                   placeholder={
@@ -158,7 +163,6 @@ export function ExperiencesTab({ items, onChange }: ExperiencesTabProps) {
                       ? "- Vận hành 200+ máy chủ production đạt độ sẵn sàng 99,95%..."
                       : "- Operated 200+ production servers at 99.95% uptime..."
                   }
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </div>
             </CardContent>

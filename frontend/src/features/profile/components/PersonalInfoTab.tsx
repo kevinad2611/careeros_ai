@@ -1,15 +1,18 @@
 "use client";
 
-import { Briefcase, Compass, Layers } from "lucide-react";
+import { Briefcase, Compass, Layers, Link2 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   useCareerContextQuery,
   useJobLevelsQuery,
   usePublicOccupationsQuery,
   useUpsertCareerPositionMutation,
 } from "@/features/career-context/hooks";
+import { StandardizedRoleSelect } from "@/features/career-context/StandardizedRoleSelect";
 import { getProfileDict, useI18n } from "@/lib/i18n";
 import type { ProfileFormData } from "../schemas";
 import { deriveLegacyUserClass } from "../taxonomy";
@@ -43,6 +46,14 @@ export function PersonalInfoTab({
   const upsertPos = useUpsertCareerPositionMutation();
 
   const isTech = !data.industry_group_code || data.industry_group_code === "tech-data";
+  const showGithubMode = careerCtx ? careerCtx.show_github_field : isTech;
+  const isGeneralLabor =
+    careerCtx?.occupation_code === "general-laborer" ||
+    careerCtx?.job_level_code === "entry_unskilled" ||
+    careerCtx?.occupation_code === "culinary-chef";
+  const hasSavedLinks = Boolean(data.linkedin_url?.trim() || data.github_url?.trim());
+  const [expandOptionalLinks, setExpandOptionalLinks] = useState(false);
+  const showLinksSection = !isGeneralLabor || hasSavedLinks || expandOptionalLinks;
   const currentOccId = data.primary_occupation_id ?? careerCtx?.occupation_id ?? "";
   const currentLevelId = careerCtx?.job_level_id ?? "";
   const currentGoal = data.career_goal_intent ?? careerCtx?.career_goal_intent ?? "";
@@ -99,8 +110,8 @@ export function PersonalInfoTab({
       />
 
       {/* Cross-Industry v2.0 Binding: Occupation L4, Career Level, Career Goal */}
-      <div className="grid gap-4 rounded-xl border border-primary/20 bg-primary/5 p-4 md:col-span-2 md:grid-cols-3">
-        <div className="min-w-0 space-y-1.5">
+      <div className="grid gap-4 rounded-xl border border-primary/20 bg-primary/5 p-4 md:col-span-2 md:grid-cols-2">
+        <div className="min-w-0 space-y-1.5 md:col-span-2">
           <Label htmlFor="prof-occupation-l4" className="flex items-center gap-1.5 text-primary">
             <Briefcase className="h-3.5 w-3.5" />
             {isVi ? "Nghề nghiệp chuẩn (Cấp 4)" : "Occupation (L4)"}
@@ -181,21 +192,30 @@ export function PersonalInfoTab({
 
       <div className="min-w-0 space-y-1.5 md:col-span-2">
         <Label htmlFor="prof-title">{t.title}</Label>
-        <Input
+        <StandardizedRoleSelect
           id="prof-title"
           value={data.title ?? ""}
-          onChange={(e) => onChange({ title: e.target.value || null })}
-          placeholder={t.titlePlaceholder}
+          occupationCode={careerCtx?.occupation_code}
+          placeholderVi="-- Chọn chức danh hiển thị chuẩn --"
+          placeholderEn="-- Select standardized display title --"
+          onChange={(val) => onChange({ title: val || null })}
         />
       </div>
 
       <div className="min-w-0 space-y-1.5">
         <Label htmlFor="prof-current-role">{t.currentRole}</Label>
-        <Input
+        <StandardizedRoleSelect
           id="prof-current-role"
           value={data.current_role ?? ""}
-          onChange={(e) => onChange({ current_role: e.target.value || null })}
-          placeholder={t.currentRolePlaceholder}
+          occupationCode={careerCtx?.occupation_code}
+          placeholderVi="-- Chọn vị trí hiện tại chuẩn --"
+          placeholderEn="-- Select standardized current role --"
+          onChange={(val) =>
+            onChange({
+              current_role: val || null,
+              ...(!data.title && val ? { title: val } : {}),
+            })
+          }
         />
       </div>
 
@@ -204,15 +224,17 @@ export function PersonalInfoTab({
           {t.targetRole}
           {requirePositioning ? " *" : ""}
         </Label>
-        <Input
+        <StandardizedRoleSelect
           id="prof-target-role"
           value={data.target_role ?? ""}
-          onChange={(e) => onChange({ target_role: e.target.value || null })}
-          placeholder={t.targetRolePlaceholder}
+          occupationCode={careerCtx?.occupation_code}
+          placeholderVi="-- Chọn vị trí mục tiêu chuẩn --"
+          placeholderEn="-- Select standardized target role --"
+          onChange={(val) => onChange({ target_role: val || null })}
         />
       </div>
 
-      <div className="min-w-0 space-y-1.5">
+      <div className={showLinksSection ? "min-w-0 space-y-1.5" : "min-w-0 space-y-1.5 md:col-span-2"}>
         <Label htmlFor="prof-location">{t.location}</Label>
         <Input
           id="prof-location"
@@ -222,41 +244,80 @@ export function PersonalInfoTab({
         />
       </div>
 
-      <div className="min-w-0 space-y-1.5">
-        <Label htmlFor="prof-linkedin">{t.linkedin}</Label>
-        <Input
-          id="prof-linkedin"
-          value={data.linkedin_url ?? ""}
-          onChange={(e) => onChange({ linkedin_url: e.target.value || null })}
-          placeholder="https://linkedin.com/in/..."
-        />
-      </div>
+      {showLinksSection ? (
+        <>
+          <div className="min-w-0 space-y-1.5">
+            <Label htmlFor="prof-linkedin">{t.linkedin}</Label>
+            <Input
+              id="prof-linkedin"
+              value={data.linkedin_url ?? ""}
+              onChange={(e) => onChange({ linkedin_url: e.target.value || null })}
+              placeholder="https://linkedin.com/in/..."
+            />
+          </div>
+
+          <div className="min-w-0 space-y-1.5 md:col-span-2">
+            <Label htmlFor="prof-github">
+              {showGithubMode
+                ? isVi
+                  ? "Liên kết GitHub / Website Portfolio"
+                  : "GitHub / Portfolio URL"
+                : isVi
+                  ? "Website / Portfolio / Hồ sơ chuyên môn (tùy chọn)"
+                  : "Website / Portfolio / Professional Link (optional)"}
+            </Label>
+            <Input
+              id="prof-github"
+              value={data.github_url ?? ""}
+              onChange={(e) => onChange({ github_url: e.target.value || null })}
+              placeholder={
+                showGithubMode
+                  ? isVi
+                    ? "https://github.com/... hoặc https://your-portfolio.dev"
+                    : "https://github.com/... or https://your-portfolio.dev"
+                  : isVi
+                    ? "https://behance.net/..., https://orcid.org/... hoặc website cá nhân"
+                    : "https://behance.net/..., https://orcid.org/... or personal website"
+              }
+            />
+            <p className="text-[11px] text-text-secondary">
+              {showGithubMode
+                ? isVi
+                  ? "Hỗ trợ GitHub, Website cá nhân hoặc trang dự án kỹ thuật."
+                  : "Supports GitHub, personal website, or technical project portfolio."
+                : isVi
+                  ? "Tùy chọn — dùng để đính kèm trang hồ sơ năng lực, tác phẩm hoặc ấn phẩm chuyên môn."
+                  : "Optional — attach your portfolio, work samples, or professional publications."}
+            </p>
+          </div>
+        </>
+      ) : (
+        <div className="md:col-span-2">
+          <button
+            type="button"
+            onClick={() => setExpandOptionalLinks(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            {isVi
+              ? "Thêm liên kết mạng xã hội / hồ sơ trực tuyến (không bắt buộc cho nghề thực hành)"
+              : "Add optional social / online portfolio links (not required for practical roles)"}
+          </button>
+        </div>
+      )}
 
       <div className="min-w-0 space-y-1.5 md:col-span-2">
-        <Label htmlFor="prof-github">
-          {isTech
-            ? t.github
-            : isVi
-              ? "Website / Portfolio / Hồ sơ chuyên môn (Behance, ORCID, Blog...)"
-              : "Website / Portfolio / Professional Link"}
-        </Label>
-        <Input
-          id="prof-github"
-          value={data.github_url ?? ""}
-          onChange={(e) => onChange({ github_url: e.target.value || null })}
-          placeholder={isTech ? "https://github.com/..." : "https://..."}
-        />
-      </div>
-
-      <div className="min-w-0 space-y-1.5 md:col-span-2">
-        <Label htmlFor="prof-bio">{t.bio}</Label>
-        <textarea
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="prof-bio">{t.bio}</Label>
+          <span className="font-mono text-[11px] text-text-muted">
+            {(data.bio ?? "").length} {isVi ? "ký tự" : "chars"}
+          </span>
+        </div>
+        <Textarea
           id="prof-bio"
-          rows={4}
           value={data.bio ?? ""}
           onChange={(e) => onChange({ bio: e.target.value || null })}
           placeholder={t.bioPlaceholder}
-          className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
       </div>
     </div>

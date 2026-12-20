@@ -128,7 +128,7 @@ export function SkillsTab({
       ) : null}
 
       <div className="grid gap-3 rounded-xl border border-border bg-surface-muted/50 p-4 md:grid-cols-12">
-        <div className="space-y-1.5 md:col-span-4">
+        <div className="space-y-1.5 md:col-span-6">
           <Label htmlFor="skill-name-input">{t.name}</Label>
           <Input
             id="skill-name-input"
@@ -143,7 +143,7 @@ export function SkillsTab({
             placeholder={t.namePlaceholder}
           />
         </div>
-        <div className="space-y-1.5 md:col-span-2">
+        <div className="space-y-1.5 md:col-span-6">
           <Label htmlFor="skill-category-input">{t.category}</Label>
           <Input
             id="skill-category-input"
@@ -152,7 +152,7 @@ export function SkillsTab({
             placeholder={t.categoryPlaceholder}
           />
         </div>
-        <div className="space-y-1.5 md:col-span-2">
+        <div className="space-y-1.5 md:col-span-5">
           <Label htmlFor="skill-level-select">{t.proficiency}</Label>
           <select
             id="skill-level-select"
@@ -167,7 +167,7 @@ export function SkillsTab({
             ))}
           </select>
         </div>
-        <div className="space-y-1.5 md:col-span-2">
+        <div className="space-y-1.5 md:col-span-3">
           <Label htmlFor="skill-years-input">{t.years}</Label>
           <Input
             id="skill-years-input"
@@ -179,7 +179,7 @@ export function SkillsTab({
             onChange={(e) => setYears(e.target.value)}
           />
         </div>
-        <div className="flex items-end md:col-span-2">
+        <div className="flex items-end md:col-span-4">
           <Button type="button" onClick={handleAddSkill} className="w-full">
             <Plus className="mr-1 h-4 w-4" />
             {t.addBtn}

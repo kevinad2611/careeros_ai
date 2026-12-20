@@ -89,6 +89,21 @@ async def get_my_billing_order(
     )
 
 
+@router.post("/billing/orders/{order_id}/cancel")
+async def cancel_my_billing_order(
+    request: Request,
+    order_id: uuid.UUID,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    user = await AuthService.get_user_by_supabase_uid(db, current_user.user_id)
+    order = await BillingService.cancel_user_order(db, user=user, order_id=order_id)
+    return build_success_envelope(
+        data=order.model_dump(mode="json"),
+        request_id=request.state.request_id,
+    )
+
+
 @router.get("/admin/payment-reconciliations")
 async def list_admin_reconciliations(
     request: Request,

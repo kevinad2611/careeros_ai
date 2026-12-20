@@ -14,11 +14,13 @@ from app.modules.career_domain.governance_service import CareerGovernanceService
 from app.modules.career_domain.path_service import CareerPathService
 from app.modules.career_domain.schemas import (
     CreateCareerPathEdgeRequest,
+    CreateJobRoleRequest,
     CreateOccupationDraftRequest,
     CreateRegulatoryRuleRequest,
     CreateSalaryBenchmarkRequest,
     DecideCareerReviewRequest,
     SubmitCareerReviewRequest,
+    UpdateJobRoleRequest,
     UpdateOccupationDraftRequest,
     UpsertUserPositionRequest,
 )
@@ -65,12 +67,96 @@ async def get_occupation_career_path(
 async def list_job_roles(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
+    occupation_code: Annotated[str | None, Query()] = None,
+    career_track: Annotated[str | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
 ) -> dict[str, object]:
-    roles = await CareerDomainService.list_job_roles(db)
+    roles = await CareerDomainService.list_job_roles(
+        db,
+        occupation_code=occupation_code,
+        career_track=career_track,
+        search=search,
+    )
     return build_success_envelope(
         [r.model_dump(mode="json") for r in roles],
         request.state.request_id,
     )
+
+
+@router.get("/admin/job-roles")
+async def admin_list_job_roles(
+    request: Request,
+    _ctx: Annotated[AdminContext, Depends(require_permission("master_data:read"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    occupation_code: Annotated[str | None, Query()] = None,
+    career_track: Annotated[str | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
+) -> dict[str, object]:
+    roles = await CareerDomainService.list_job_roles(
+        db,
+        occupation_code=occupation_code,
+        career_track=career_track,
+        search=search,
+    )
+    return build_success_envelope(
+        [r.model_dump(mode="json") for r in roles],
+        request.state.request_id,
+    )
+
+
+@router.post("/admin/job-roles", status_code=status.HTTP_201_CREATED)
+async def admin_create_job_role(
+    payload: CreateJobRoleRequest,
+    request: Request,
+    ctx: Annotated[AdminContext, Depends(require_permission("master_data:write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    role = await CareerDomainService.create_job_role(
+        db,
+        ctx,
+        payload,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    return build_success_envelope(role.model_dump(mode="json"), request.state.request_id)
+
+
+@router.patch("/admin/job-roles/{role_id}")
+async def admin_update_job_role(
+    role_id: uuid.UUID,
+    payload: UpdateJobRoleRequest,
+    request: Request,
+    ctx: Annotated[AdminContext, Depends(require_permission("master_data:write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, object]:
+    role = await CareerDomainService.update_job_role(
+        db,
+        ctx,
+        role_id,
+        payload,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    return build_success_envelope(role.model_dump(mode="json"), request.state.request_id)
+
+
+@router.delete("/admin/job-roles/{role_id}")
+async def admin_delete_job_role(
+    role_id: uuid.UUID,
+    request: Request,
+    ctx: Annotated[AdminContext, Depends(require_permission("master_data:write"))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    reason: Annotated[str, Query(min_length=5, max_length=500)] = "Removed via Control Panel",
+) -> dict[str, object]:
+    res = await CareerDomainService.delete_job_role(
+        db,
+        ctx,
+        role_id,
+        reason=reason,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    return build_success_envelope(res, request.state.request_id)
 
 
 @router.get("/career-domain/job-levels")

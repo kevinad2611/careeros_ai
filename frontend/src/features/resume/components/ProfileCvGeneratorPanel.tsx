@@ -10,9 +10,10 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCareerContextQuery } from "@/features/career-context/hooks";
+import { StandardizedRoleSelect } from "@/features/career-context/StandardizedRoleSelect";
 import type { ProfileResponse } from "@/features/profile/schemas";
 import { getTaxonomyBreadcrumb } from "@/features/profile/taxonomy";
 import { ApiClientError } from "@/lib/api-client";
@@ -49,6 +50,7 @@ export function ProfileCvGeneratorPanel({
   onQuotaExceeded,
 }: ProfileCvGeneratorPanelProps) {
   const { locale } = useI18n();
+  const { data: careerCtx } = useCareerContextQuery();
   const t = getResumeDict(locale);
   const g = t.generator;
   const w = t.workflow;
@@ -165,11 +167,14 @@ export function ProfileCvGeneratorPanel({
           <div className="grid gap-4 lg:grid-cols-12">
             <div className="space-y-1.5 lg:col-span-6">
               <Label htmlFor="gen-cv-target-role">{t.targetRoleLabel}</Label>
-              <Input
+              <StandardizedRoleSelect
                 id="gen-cv-target-role"
                 value={targetRole}
-                onChange={(e) => onTargetRoleChange(e.target.value)}
-                placeholder={t.targetRolePlaceholder}
+                occupationCode={careerCtx?.occupation_code}
+                placeholderVi="-- Chọn vị trí mục tiêu chuẩn --"
+                placeholderEn="-- Select standardized target role --"
+                onChange={onTargetRoleChange}
+                disabled={generateMutation.isPending}
               />
             </div>
 

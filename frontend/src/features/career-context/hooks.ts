@@ -138,6 +138,33 @@ export function usePublicOccupationsQuery() {
   });
 }
 
+export const jobRoleOptionSchema = z.object({
+  id: z.string().nullable().optional(),
+  code: z.string(),
+  name_vi: z.string(),
+  name_en: z.string(),
+  career_track: z.string(),
+  description_vi: z.string().nullable().optional(),
+  description_en: z.string().nullable().optional(),
+  linked_occupation_codes: z.array(z.string()).default([]),
+});
+
+export type JobRoleOption = z.infer<typeof jobRoleOptionSchema>;
+
+export function useJobRolesQuery(occupationCode?: string | null) {
+  return useQuery({
+    queryKey: ["career-domain", "job-roles", occupationCode ?? "all"],
+    queryFn: async () => {
+      const qs = occupationCode ? `?occupation_code=${encodeURIComponent(occupationCode)}` : "";
+      const res = await apiRequest(`/career-domain/job-roles${qs}`, {
+        schema: z.array(jobRoleOptionSchema),
+      });
+      return res.data;
+    },
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function useJobLevelsQuery() {
   return useQuery({
     queryKey: ["career-domain", "job-levels"],

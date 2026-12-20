@@ -73,6 +73,9 @@ class UpdateOccupationDraftRequest(BaseModel):
     reason: str = Field(..., min_length=5, max_length=500)
 
 
+CareerTrack = Literal["ic", "management", "craft", "academic", "entrepreneurial"]
+
+
 class JobRoleItem(BaseModel):
     id: uuid.UUID | None = None
     code: str
@@ -81,6 +84,32 @@ class JobRoleItem(BaseModel):
     career_track: str
     description_vi: str | None = None
     description_en: str | None = None
+    linked_occupation_codes: list[str] = Field(default_factory=list)
+
+
+class CreateJobRoleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=2, max_length=80, pattern=r"^[a-z0-9][a-z0-9_-]{1,79}$")
+    name_vi: str = Field(..., min_length=2, max_length=160)
+    name_en: str = Field(..., min_length=2, max_length=160)
+    career_track: CareerTrack = "ic"
+    description_vi: str | None = Field(default=None, max_length=1000)
+    description_en: str | None = Field(default=None, max_length=1000)
+    occupation_codes: list[str] = Field(default_factory=list)
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
+class UpdateJobRoleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name_vi: str | None = Field(default=None, min_length=2, max_length=160)
+    name_en: str | None = Field(default=None, min_length=2, max_length=160)
+    career_track: CareerTrack | None = None
+    description_vi: str | None = Field(default=None, max_length=1000)
+    description_en: str | None = Field(default=None, max_length=1000)
+    occupation_codes: list[str] | None = None
+    reason: str = Field(..., min_length=5, max_length=500)
 
 
 class JobLevelItem(BaseModel):

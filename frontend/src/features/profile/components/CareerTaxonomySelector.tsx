@@ -206,8 +206,8 @@ export function CareerTaxonomySelector({
         ) : null}
       </div>
 
-      <div className={cn("grid min-w-0 gap-3", isStacked ? "grid-cols-1" : "md:grid-cols-3")}>
-        <div className="min-w-0 space-y-1.5">
+      <div className={cn("grid min-w-0 gap-3", isStacked ? "grid-cols-1" : "md:grid-cols-12")}>
+        <div className={cn("min-w-0 space-y-1.5", !isStacked && "md:col-span-3")}>
           <Label htmlFor={`${idPrefix}-group`}>
             {isVi ? "Cấp 1 · Nhóm ngành lớn" : "Level 1 · Industry Group"}
             {requiredGroup ? " *" : ""}
@@ -236,7 +236,7 @@ export function CareerTaxonomySelector({
           </select>
         </div>
 
-        <div className="min-w-0 space-y-1.5">
+        <div className={cn("min-w-0 space-y-1.5", !isStacked && "md:col-span-5")}>
           <Label htmlFor={`${idPrefix}-sector`}>
             {isVi ? "Cấp 2 · Ngành nghề" : "Level 2 · Industry Sector"}
           </Label>
@@ -264,7 +264,7 @@ export function CareerTaxonomySelector({
           </select>
         </div>
 
-        <div className="min-w-0 space-y-1.5">
+        <div className={cn("min-w-0 space-y-1.5", !isStacked && "md:col-span-4")}>
           <Label htmlFor={`${idPrefix}-spec`}>
             {isVi ? "Cấp 3 · Chuyên ngành cụ thể" : "Level 3 · Specialization"}
           </Label>

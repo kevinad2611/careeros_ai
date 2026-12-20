@@ -82,8 +82,11 @@ Agent **KHÔNG ĐƯỢC** báo cáo "Đã hoàn thành" nếu chưa tự chạy 
   3. Khi có thay đổi Migration: chạy thử chu trình `alembic upgrade head` -> `alembic downgrade -1` -> `alembic upgrade head` không lỗi.
 - **Đối chiếu nghiệp vụ:** Kiểm tra từng checkbox Acceptance Criteria trong `docs/PRD.md` và kịch bản tương ứng trong STS v1.0. Nếu có lệnh kiểm tra nào thất bại, Agent phải tự sửa cho đến khi xanh hoàn toàn (hoặc báo cáo rõ điểm chặn nếu thiếu biến môi trường/tài nguyên ngoài tầm kiểm soát).
 
-### 4.3 Cập nhật Tiến độ & Kỷ luật Git
-1. **Cập nhật `docs/PLAN.md`:** Ngay sau khi vượt qua Self-Verification Gate của một task, Agent tự động đánh dấu `[x]` cho task đó trong `docs/PLAN.md`.
+### 4.3 Cập nhật Tiến độ, Hồ sơ Tổng hợp Duy nhất & Kỷ luật Git
+1. **Quy tắc Hồ sơ Tổng hợp Duy nhất (`docs/CAREEROS_PROJECT_MASTER_DOSSIER.md`):**
+   - `docs/CAREEROS_PROJECT_MASTER_DOSSIER.md` là **file tài liệu sống duy nhất** ghi nhận xuyên suốt lịch sử phát triển, kiến trúc, kiểm thử, checklist Go-Live và changelog của dự án.
+   - **KHÔNG tạo thêm file báo cáo mới rời rạc** (như `docs/*_REPORT.md`) sau mỗi đợt cập nhật; thay vào đó, cập nhật trực tiếp vào `docs/CAREEROS_PROJECT_MASTER_DOSSIER.md` (Phần 1, 2, 4, 5, 6) và chạy `graphify update .` để làm mới bản đồ mã nguồn.
+2. **Cập nhật `docs/PLAN.md`:** Ngay sau khi vượt qua Self-Verification Gate của một task, Agent tự động đánh dấu `[x]` cho task đó trong `docs/PLAN.md`.
 2. **Conventional Commits:** Kết thúc mỗi task, Agent đề xuất chính xác câu lệnh `git commit` theo chuẩn:
    - `feat(<scope>): <mô tả ngắn>` (tính năng mới)
    - `fix(<scope>): <mô tả ngắn>` (sửa lỗi)

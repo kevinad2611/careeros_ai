@@ -221,6 +221,9 @@ class BillingService:
         order: Order,
         attempt: PaymentAttempt | None,
     ) -> BankTransferInstruction | None:
+        # SECURITY: Strip QR codes, checkout URLs & bank details on non-pending orders.
+        if order.status != "pending":
+            return None
         if order.gateway_code not in ("payos", "sepay", "vietcombank"):
             return None
         snap = (attempt.bank_snapshot if attempt else {}) or {}
@@ -289,6 +292,116 @@ class BillingService:
             created_at=order.created_at,
             bank_instruction=BillingService._build_bank_instruction(order, attempt),
         )
+
+    @staticmethod
+    def _extract_payos_remote_id(
+        order: Order,
+        attempt: PaymentAttempt | None,
+    ) -> int | str | None:
+        snap = (attempt.bank_snapshot if attempt else {}) or {}
+        raw_code = snap.get("payos_order_code")
+        if raw_code is not None and str(raw_code).strip():
+            return int(raw_code)
+        if attempt and attempt.provider_txn_id:
+            return attempt.provider_txn_id
+        ref = (order.payment_reference or "").strip()
+        if ref.upper().startswith("COS") and ref[3:].isdigit():
+            return int(ref[3:])
+        return None
+
+    @staticmethod
+    async def _sync_payos_order_remote_cancel(
+        db: AsyncSession,
+        *,
+        order: Order,
+        attempt: PaymentAttempt | None,
+        target_local_status: str,
+        reason: str,
+        settings: Settings | None = None,
+    ) -> bool:
+        """Safely synchronize local order expiry/cancellation with payOS API v2.
+
+        Security invariant:
+        - Always queries payOS GET /v2/payment-requests/{id} first before cancelling.
+        - Never cancels an order if payOS reports PAID (prevents race-condition loss).
+        - Marks bank_snapshot['payos_remote_synced'] = True once confirmed CANCELLED/EXPIRED.
+        """
+        cfg = settings or get_settings()
+        now = datetime.now(UTC)
+        snap = dict((attempt.bank_snapshot if attempt else {}) or {})
+        if order.gateway_code != "payos":
+            changed = False
+            if order.status != target_local_status:
+                order.status = target_local_status
+                order.updated_at = now
+                changed = True
+            if attempt is not None and attempt.status == "pending":
+                attempt.status = "expired"
+                attempt.updated_at = now
+                changed = True
+            return changed
+
+        if snap.get("payos_remote_synced") is True:
+            changed = False
+            if order.status != target_local_status:
+                order.status = target_local_status
+                order.updated_at = now
+                changed = True
+            return changed
+
+        adapter = get_gateway_adapter("payos")
+        remote_id = BillingService._extract_payos_remote_id(order, attempt)
+        if (
+            not isinstance(adapter, PayOSGatewayAdapter)
+            or not adapter.is_bank_config_ready(cfg)
+            or remote_id is None
+        ):
+            order.status = target_local_status
+            order.updated_at = now
+            if attempt is not None and attempt.status == "pending":
+                attempt.status = "expired"
+                attempt.updated_at = now
+            return True
+
+        remote_info = await adapter.get_payment_link_status_async(
+            order_code_or_id=remote_id,
+            settings=cfg,
+        )
+        if remote_info is not None:
+            remote_status = remote_info["status"]
+            if remote_status == "PAID" and remote_info["amount_paid"] >= int(order.amount_vnd):
+                # Do NOT cancel a paid order on payOS; keep awaiting webhook/reconciliation.
+                return False
+            if remote_status in {"CANCELLED", "EXPIRED"}:
+                order.status = target_local_status
+                order.updated_at = now
+                if attempt is not None:
+                    if attempt.status == "pending":
+                        attempt.status = "expired"
+                    snap["payos_remote_synced"] = True
+                    snap["payos_remote_status"] = remote_status
+                    snap["payos_synced_at"] = now.isoformat()
+                    attempt.bank_snapshot = snap
+                    attempt.updated_at = now
+                return True
+
+        cancel_res = await adapter.cancel_payment_link_async(
+            order_code_or_id=remote_id,
+            reason=reason,
+            settings=cfg,
+        )
+        order.status = target_local_status
+        order.updated_at = now
+        if attempt is not None:
+            if attempt.status == "pending":
+                attempt.status = "expired"
+            if cancel_res.get("ok"):
+                snap["payos_remote_synced"] = True
+                snap["payos_remote_status"] = str(cancel_res.get("remote_status") or "CANCELLED")
+                snap["payos_synced_at"] = now.isoformat()
+                attempt.bank_snapshot = snap
+            attempt.updated_at = now
+        return True
 
     @staticmethod
     async def create_order(
@@ -365,6 +478,32 @@ class BillingService:
         )
         expires_at = now + timedelta(minutes=max(5, int(cfg.vcb_order_expiry_minutes)))
 
+        # Auto-cancel prior pending payOS orders so only 1 active QR exists at a time.
+        if gateway_code == "payos":
+            prior_pending_orders = (
+                await db.scalars(
+                    select(Order).where(
+                        Order.user_id == user.id,
+                        Order.gateway_code == "payos",
+                        Order.status == "pending",
+                    )
+                )
+            ).all()
+            for prior_order in prior_pending_orders:
+                prior_attempt = await db.scalar(
+                    select(PaymentAttempt)
+                    .where(PaymentAttempt.order_id == prior_order.id)
+                    .order_by(PaymentAttempt.created_at.desc())
+                )
+                await BillingService._sync_payos_order_remote_cancel(
+                    db,
+                    order=prior_order,
+                    attempt=prior_attempt,
+                    target_local_status="cancelled",
+                    reason=f"Superseded by new order {order_code}",
+                    settings=cfg,
+                )
+
         order = Order(
             id=uuid.uuid4(),
             order_code=order_code,
@@ -389,6 +528,7 @@ class BillingService:
                 order_code=order_code,
                 amount_vnd=int(order.amount_vnd),
                 description=payment_reference,
+                expires_at=expires_at,
                 settings=cfg,
             )
         else:
@@ -438,6 +578,7 @@ class BillingService:
         *,
         user: User,
         order_id: uuid.UUID,
+        settings: Settings | None = None,
     ) -> OrderResponse:
         order = await db.scalar(
             select(Order).where(Order.id == order_id, Order.user_id == user.id)
@@ -448,21 +589,84 @@ class BillingService:
                 message="Order not found.",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
-        now = datetime.now(UTC)
-        if order.status == "pending" and order.expires_at and order.expires_at < now:
-            order.status = "expired"
-            order.updated_at = now
-            await db.commit()
-
         attempt = await db.scalar(
             select(PaymentAttempt)
             .where(PaymentAttempt.order_id == order.id)
             .order_by(PaymentAttempt.created_at.desc())
         )
+        now = datetime.now(UTC)
+        is_expired_pending = (
+            order.status == "pending" and order.expires_at is not None and order.expires_at < now
+        )
+        snap = (attempt.bank_snapshot if attempt else {}) or {}
+        needs_remote_cancel_sync = (
+            order.gateway_code == "payos"
+            and order.status in {"expired", "cancelled"}
+            and not snap.get("payos_remote_synced")
+        )
+        if is_expired_pending or needs_remote_cancel_sync:
+            target_status = "cancelled" if order.status == "cancelled" else "expired"
+            changed = await BillingService._sync_payos_order_remote_cancel(
+                db,
+                order=order,
+                attempt=attempt,
+                target_local_status=target_status,
+                reason="Order expired on CareerOS AI",
+                settings=settings,
+            )
+            if changed:
+                await db.commit()
+
         return BillingService._map_order(order, attempt)
 
     @staticmethod
-    async def list_user_orders(db: AsyncSession, *, user: User) -> list[OrderResponse]:
+    async def cancel_user_order(
+        db: AsyncSession,
+        *,
+        user: User,
+        order_id: uuid.UUID,
+        settings: Settings | None = None,
+    ) -> OrderResponse:
+        """Allow the authenticated order owner to cancel their pending order on CareerOS & payOS."""
+        order = await db.scalar(
+            select(Order).where(Order.id == order_id, Order.user_id == user.id)
+        )
+        if order is None:
+            raise AppException(
+                code="ORDER_NOT_FOUND",
+                message="Order not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if order.status in {"paid", "refunded"}:
+            raise AppException(
+                code="ORDER_ALREADY_FINAL",
+                message=f"Cannot cancel order in '{order.status}' status.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        attempt = await db.scalar(
+            select(PaymentAttempt)
+            .where(PaymentAttempt.order_id == order.id)
+            .order_by(PaymentAttempt.created_at.desc())
+        )
+        changed = await BillingService._sync_payos_order_remote_cancel(
+            db,
+            order=order,
+            attempt=attempt,
+            target_local_status="cancelled",
+            reason="Cancelled by user on CareerOS AI",
+            settings=settings,
+        )
+        if changed:
+            await db.commit()
+        return BillingService._map_order(order, attempt)
+
+    @staticmethod
+    async def list_user_orders(
+        db: AsyncSession,
+        *,
+        user: User,
+        settings: Settings | None = None,
+    ) -> list[OrderResponse]:
         orders = (
             await db.scalars(
                 select(Order)
@@ -473,17 +677,43 @@ class BillingService:
         ).all()
         now = datetime.now(UTC)
         mutated = False
+        remote_sync_budget = 6
         results: list[OrderResponse] = []
         for order in orders:
-            if order.status == "pending" and order.expires_at and order.expires_at < now:
-                order.status = "expired"
-                order.updated_at = now
-                mutated = True
             attempt = await db.scalar(
                 select(PaymentAttempt)
                 .where(PaymentAttempt.order_id == order.id)
                 .order_by(PaymentAttempt.created_at.desc())
             )
+            is_expired_pending = (
+                order.status == "pending"
+                and order.expires_at is not None
+                and order.expires_at < now
+            )
+            snap = (attempt.bank_snapshot if attempt else {}) or {}
+            needs_remote_cancel_sync = (
+                order.gateway_code == "payos"
+                and order.status in {"expired", "cancelled"}
+                and not snap.get("payos_remote_synced")
+            )
+            if (is_expired_pending or needs_remote_cancel_sync) and remote_sync_budget > 0:
+                if order.gateway_code == "payos":
+                    remote_sync_budget -= 1
+                target_status = "cancelled" if order.status == "cancelled" else "expired"
+                changed = await BillingService._sync_payos_order_remote_cancel(
+                    db,
+                    order=order,
+                    attempt=attempt,
+                    target_local_status=target_status,
+                    reason="Order expired on CareerOS AI",
+                    settings=settings,
+                )
+                if changed:
+                    mutated = True
+            elif is_expired_pending:
+                order.status = "expired"
+                order.updated_at = now
+                mutated = True
             results.append(BillingService._map_order(order, attempt))
         if mutated:
             await db.commit()

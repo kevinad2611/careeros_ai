@@ -190,6 +190,9 @@ export function BillingWorkspace() {
     if (status === "expired") {
       return <Badge variant="outline">{isVi ? "Hết hạn" : "Expired"}</Badge>;
     }
+    if (status === "cancelled") {
+      return <Badge variant="outline">{isVi ? "Đã hủy" : "Cancelled"}</Badge>;
+    }
     if (status === "refunded") {
       return <Badge variant="outline">{isVi ? "Đã hoàn tiền" : "Refunded"}</Badge>;
     }
