@@ -133,15 +133,15 @@ jobs:
       - name: Step 1 — Verify Alembic heads & history
         run: |
           alembic heads
-          alembic history -r -5:head
+          alembic history | head -n 10
 
       - name: Step 2 — Run Alembic upgrade head (fresh PostgreSQL 17)
         run: alembic upgrade head
 
       - name: Step 3 — Verify Alembic current matches head
         run: |
-          CURRENT_REV="$(alembic current | head -n 1 | awk '{print $1}')"
-          HEAD_REV="$(alembic heads | head -n 1 | awk '{print $1}')"
+          CURRENT_REV="$(alembic current 2>/dev/null | grep -v '^INFO' | tail -n 1 | awk '{print $1}')"
+          HEAD_REV="$(alembic heads 2>/dev/null | grep -v '^INFO' | tail -n 1 | awk '{print $1}')"
           echo "Current: ${CURRENT_REV} | Head: ${HEAD_REV}"
           test "${CURRENT_REV}" = "${HEAD_REV}"
           test "${CURRENT_REV}" = "021_career_governance_reviews"
