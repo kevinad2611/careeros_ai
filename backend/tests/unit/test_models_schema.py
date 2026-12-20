@@ -100,13 +100,17 @@ EXPECTED_TABLES = {
     # Wave 3 Governance & Sourced Salary Benchmarks (2 tables, migration 021)
     "career_data_reviews",
     "salary_benchmarks",
+    # Hybrid Ollama/BYOK Dynamic AI Routing & Encrypted Vault (3 tables, migration 022)
+    "ai_provider_catalog",
+    "ai_feature_routes",
+    "user_ai_configs",
 }
 
 
 def test_all_16_ddd_tables_registered() -> None:
     registered = set(Base.metadata.tables.keys())
     assert registered == EXPECTED_TABLES
-    assert len(registered) == 67
+    assert len(registered) == 70
 
 
 def test_every_table_uses_uuid_primary_key_and_utc_created_at() -> None:

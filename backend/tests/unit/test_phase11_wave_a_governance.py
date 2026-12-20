@@ -51,13 +51,14 @@ def test_wa015_alembic_single_head_and_linear_018_to_021_chain() -> None:
     alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     script = ScriptDirectory.from_config(alembic_cfg)
     heads = script.get_heads()
-    assert heads == ["021_career_governance_reviews"]
+    assert heads == ["022_ai_routing_and_user_agents"]
 
     revs = [rev.revision for rev in script.walk_revisions()]
-    assert revs[0] == "021_career_governance_reviews"
-    assert revs[1] == "020_career_paths_competencies"
-    assert revs[2] == "019_career_occupations_core"
-    assert revs[3] == "018_taxonomy_master_data"
+    assert revs[0] == "022_ai_routing_and_user_agents"
+    assert revs[1] == "021_career_governance_reviews"
+    assert revs[2] == "020_career_paths_competencies"
+    assert revs[3] == "019_career_occupations_core"
+    assert revs[4] == "018_taxonomy_master_data"
     assert "022_organization_foundation" not in revs
 
 

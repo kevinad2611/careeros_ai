@@ -13,6 +13,7 @@ from app.core.exceptions import build_success_envelope, register_exception_handl
 from app.core.metrics import DEPENDENCY_UP
 from app.core.storage import LOCAL_STORAGE_DIR
 from app.modules.admin.router import router as admin_router
+from app.modules.ai_gateway.api_router import router as ai_gateway_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.auth.router import router as auth_router
 from app.modules.billing.router import router as billing_router
@@ -90,6 +91,7 @@ def create_app() -> FastAPI:
     app.include_router(learning_router, prefix=settings.api_v1_prefix)
     app.include_router(referral_router, prefix=settings.api_v1_prefix)
     app.include_router(admin_router, prefix=settings.api_v1_prefix)
+    app.include_router(ai_gateway_router, prefix=settings.api_v1_prefix)
     app.include_router(catalog_router, prefix=settings.api_v1_prefix)
     app.include_router(billing_router, prefix=settings.api_v1_prefix)
     app.include_router(i18n_router, prefix=settings.api_v1_prefix)

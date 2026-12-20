@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     gemini_model_primary: str = "gemini-3.5-flash-lite"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model_classifier: str = "llama3.2:3b"
+    ollama_model_general: str = "qwen2.5:7b"
+    ai_user_vault_dir: str = ""
+    ai_config_encryption_key: str = ""
     ai_request_timeout_seconds: float = 7.5
 
     # Subscription & Payments

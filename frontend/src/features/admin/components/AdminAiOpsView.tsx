@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/lib/i18n";
 import { useAdminAiOpsQuery, useAdminPermissionsQuery } from "../hooks";
+import { AdminAiRoutingPanel } from "./AdminAiRoutingPanel";
 
 function currentMonthIso(): string {
   const now = new Date();
@@ -19,8 +20,10 @@ export function AdminAiOpsView() {
   const { locale } = useI18n();
   const isVi = locale === "vi";
   const [month, setMonth] = useState<string>(currentMonthIso());
+  const [activeTab, setActiveTab] = useState<"routing" | "finops">("routing");
   const permsQuery = useAdminPermissionsQuery();
   const canRead = Boolean(permsQuery.data?.permissions.includes("ai_governance:read"));
+  const canWrite = Boolean(permsQuery.data?.permissions.includes("ai_governance:write"));
   const aiOpsQuery = useAdminAiOpsQuery(canRead, month);
 
   if (!canRead) {
@@ -71,7 +74,28 @@ export function AdminAiOpsView() {
         </div>
       </div>
 
-      {aiOpsQuery.isLoading ? (
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === "routing" ? "default" : "outline"}
+          onClick={() => setActiveTab("routing")}
+        >
+          {isVi ? "Điều phối Ollama Local & Danh mục AI" : "Hybrid Ollama Routing & Catalog"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === "finops" ? "default" : "outline"}
+          onClick={() => setActiveTab("finops")}
+        >
+          {isVi ? "Giám sát Chi phí (FinOps)" : "Cost & Latency (FinOps)"}
+        </Button>
+      </div>
+
+      {activeTab === "routing" ? (
+        <AdminAiRoutingPanel canWrite={canWrite} />
+      ) : aiOpsQuery.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />

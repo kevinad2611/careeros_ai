@@ -55,3 +55,6 @@ Thumbs.db
 
 # Graphify local knowledge graph cache (machine-local paths)
 graphify-out/
+
+# Per-user encrypted BYOK AI credential vault (AES-256-GCM)
+backend/var/ai_user_vault/

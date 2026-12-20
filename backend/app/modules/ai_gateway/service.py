@@ -6,11 +6,17 @@ from typing import TypeVar
 
 from fastapi import status
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import AppException
-from app.modules.ai_gateway.models import AIUsageLog
+from app.modules.ai_gateway.models import (
+    AIFeatureRoute,
+    AIProviderCatalog,
+    AIUsageLog,
+    UserAIConfig,
+)
 from app.modules.ai_gateway.prompt_builder import PromptBuilder
 from app.modules.ai_gateway.providers import (
     AIProviderError,
@@ -20,6 +26,7 @@ from app.modules.ai_gateway.providers import (
     GPT5Provider,
     OllamaProvider,
 )
+from app.modules.ai_gateway.providers.dynamic import DynamicAIProvider
 from app.modules.ai_gateway.router import ModelRouter
 from app.modules.ai_gateway.schemas import (
     AIFeature,
@@ -29,6 +36,7 @@ from app.modules.ai_gateway.schemas import (
     ProviderCallResult,
 )
 from app.modules.ai_gateway.validator import OutputValidationError, OutputValidator
+from app.modules.ai_gateway.vault import UserAIVault
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -54,13 +62,161 @@ class AIGatewayService:
     def __init__(
         self,
         providers: dict[AIProviderName, BaseAIProvider] | None = None,
+        *,
+        use_dynamic_routing: bool | None = None,
     ) -> None:
+        self._use_dynamic_routing = (
+            use_dynamic_routing if use_dynamic_routing is not None else (providers is None)
+        )
         self._providers: dict[AIProviderName, BaseAIProvider] = providers or {
             AIProviderName.OPENAI: GPT5Provider(),
             AIProviderName.ANTHROPIC: ClaudeProvider(),
             AIProviderName.GOOGLE: GeminiProvider(),
             AIProviderName.OLLAMA: OllamaProvider(),
         }
+
+    async def _try_dynamic_hybrid_tiers(
+        self,
+        *,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        feature: AIFeature,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: type[T],
+        billing_month: str,
+        overall_start: float,
+    ) -> GatewayResponse[T] | None:
+        """Execute Cost-Optimized 3-Tier Hybrid Routing:
+        - local_first: 1. Ollama Local (0 VND) -> 2. User BYOK -> 3. System Cloud
+        - cloud_deep:  1. User BYOK Cloud -> 2. System Paid Cloud
+        """
+        settings = get_settings()
+        try:
+            route_row = await db.scalar(
+                select(AIFeatureRoute).where(AIFeatureRoute.feature_code == feature.value)
+            )
+            user_cfg = await db.scalar(
+                select(UserAIConfig).where(
+                    UserAIConfig.user_id == user_id,
+                    UserAIConfig.is_enabled.is_(True),
+                )
+            )
+        except Exception:
+            return None
+
+        routing_tier = route_row.routing_tier if route_row else "cloud_deep"
+        local_model = (
+            route_row.local_model if route_row else settings.ollama_model_general
+        )
+        timeout = (
+            float(route_row.timeout_seconds)
+            if route_row
+            else settings.ai_request_timeout_seconds
+        )
+
+        # Tier 1: Local Ollama (0 VND, non-billable) for local_first tasks
+        if routing_tier == "local_first":
+            ollama_enabled = True
+            ollama_base_url = settings.ollama_base_url
+            try:
+                ollama_prov = await db.scalar(
+                    select(AIProviderCatalog).where(AIProviderCatalog.code == "ollama")
+                )
+                if ollama_prov is not None:
+                    ollama_enabled = bool(ollama_prov.is_enabled)
+                    ollama_base_url = ollama_prov.default_base_url or settings.ollama_base_url
+            except Exception:
+                pass
+
+            if ollama_enabled:
+                from app.modules.ai_gateway.ollama_admin import OllamaAdminService
+
+                ollama_token = OllamaAdminService.read_system_ollama_token(settings)
+                try:
+                    call_result = await DynamicAIProvider.generate_json(
+                        provider_code="ollama",
+                        protocol="ollama_native",
+                        base_url=ollama_base_url,
+                        model=local_model,
+                        api_key=ollama_token,
+                        system_prompt=system_prompt,
+                        user_prompt=user_prompt,
+                        timeout_seconds=min(timeout, 45.0),
+                    )
+                    validated = OutputValidator.parse_and_validate(
+                        call_result.raw_text, response_schema
+                    )
+                    return await self._record_success(
+                        db=db,
+                        user_id=user_id,
+                        feature=feature,
+                        call_result=call_result,
+                        validated=validated,
+                        fallback_used=False,
+                        billing_month=billing_month,
+                        overall_start=overall_start,
+                        billable=False,
+                        override_cost_usd=Decimal("0"),
+                    )
+                except (AIProviderError, OutputValidationError):
+                    pass
+
+        # Tier 2: User's Optional BYOK AI Agent (encrypted vault, 0 system cost, non-billable)
+        if user_cfg is not None:
+            try:
+                provider_row = await db.scalar(
+                    select(AIProviderCatalog).where(
+                        AIProviderCatalog.code == user_cfg.provider_code,
+                        AIProviderCatalog.is_enabled.is_(True),
+                    )
+                )
+            except Exception:
+                provider_row = None
+
+            if provider_row is not None and (
+                routing_tier == "local_first" or provider_row.provider_type == "cloud"
+            ):
+                secret_key = (
+                    UserAIVault.read_user_secret(
+                        user_id=user_id,
+                        vault_file_name=user_cfg.vault_file_name,
+                        settings=settings,
+                    )
+                    if user_cfg.vault_file_name
+                    else None
+                )
+                if not provider_row.requires_api_key or secret_key:
+                    try:
+                        call_result = await DynamicAIProvider.generate_json(
+                            provider_code=provider_row.code,
+                            protocol=provider_row.protocol,
+                            base_url=user_cfg.base_url_override or provider_row.default_base_url,
+                            model=user_cfg.model_code,
+                            api_key=secret_key,
+                            system_prompt=system_prompt,
+                            user_prompt=user_prompt,
+                            timeout_seconds=timeout,
+                        )
+                        validated = OutputValidator.parse_and_validate(
+                            call_result.raw_text, response_schema
+                        )
+                        return await self._record_success(
+                            db=db,
+                            user_id=user_id,
+                            feature=feature,
+                            call_result=call_result,
+                            validated=validated,
+                            fallback_used=(routing_tier == "local_first"),
+                            billing_month=billing_month,
+                            overall_start=overall_start,
+                            billable=False,
+                            override_cost_usd=Decimal("0"),
+                        )
+                    except (AIProviderError, OutputValidationError):
+                        pass
+
+        return None
 
     async def execute(
         self,
@@ -76,6 +232,20 @@ class AIGatewayService:
         route = ModelRouter.resolve(feature)
         billing_month = datetime.now(UTC).strftime("%Y-%m")
         overall_start = time.perf_counter()
+
+        if self._use_dynamic_routing:
+            hybrid_resp = await self._try_dynamic_hybrid_tiers(
+                db=db,
+                user_id=user_id,
+                feature=feature,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                response_schema=response_schema,
+                billing_month=billing_month,
+                overall_start=overall_start,
+            )
+            if hybrid_resp is not None:
+                return hybrid_resp
 
         attempts = [
             (route.primary_provider, route.primary_model, False),
@@ -204,12 +374,17 @@ class AIGatewayService:
         billing_month: str,
         overall_start: float,
         billable: bool = True,
+        override_cost_usd: Decimal | None = None,
     ) -> GatewayResponse[T]:
         total_tokens = call_result.prompt_tokens + call_result.completion_tokens
-        cost = _estimate_cost(
-            call_result.provider,
-            call_result.prompt_tokens,
-            call_result.completion_tokens,
+        cost = (
+            override_cost_usd
+            if override_cost_usd is not None
+            else _estimate_cost(
+                call_result.provider,
+                call_result.prompt_tokens,
+                call_result.completion_tokens,
+            )
         )
         latency_ms = max(call_result.latency_ms, int((time.perf_counter() - overall_start) * 1000))
 

@@ -3,6 +3,7 @@
 import {
   BarChart3,
   BookOpen,
+  Bot,
   Compass,
   CreditCard,
   Crown,
@@ -80,6 +81,12 @@ export function DashboardShell({ children }: DashboardShellProps) {
       badge: sub && !ent?.career_analytics_full ? "Lite" : null,
     },
     { href: "/referral", label: t.nav.referral, icon: Gift, badge: null },
+    {
+      href: "/ai-settings",
+      label: locale === "vi" ? "Cấu hình AI cá nhân" : "Personal AI (BYOK)",
+      icon: Bot,
+      badge: "BYOK",
+    },
     { href: "/billing", label: t.nav.billing, icon: CreditCard, badge: null },
   ] as const;
 

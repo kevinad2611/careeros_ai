@@ -76,13 +76,13 @@ flowchart LR
 
 | Khu vực | Đường dẫn | Quy mô thực tế |
 |---|---|---|
-| **Backend Source** | `backend/app/` | **147** file `.py` · **21** domain modules · **141 API operations / 125 paths** |
-| **Backend Migrations** | `backend/alembic/versions/` | **21** file migration forward-only (`001` → `021_career_governance_reviews`, 1 head) |
-| **Backend Tests** | `backend/tests/` | **34** file test (`test_*.py`) · **175+** test cases |
-| **Frontend Source** | `frontend/src/` | **185** file `.ts`/`.tsx` · **34** routes (`page.tsx`) · **37/37** Next.js build pages |
+| **Backend Source** | `backend/app/` | **151** file `.py` · **21** domain modules · **148 API operations / 131 paths** |
+| **Backend Migrations** | `backend/alembic/versions/` | **22** file migration forward-only (`001` → `022_ai_routing_and_user_agents`, 1 head) |
+| **Backend Tests** | `backend/tests/` | **35** file test (`test_*.py`) · **178/178 PASS** |
+| **Frontend Source** | `frontend/src/` | **188** file `.ts`/`.tsx` · **35** routes (`page.tsx`) · **38/38** Next.js build pages |
 | **Control Panel Routes** | `frontend/src/app/admin/` | **16** trang quản trị độc lập có RBAC deny-by-default |
 | **Frontend E2E** | `frontend/e2e/` | Playwright E2E suite (**4/4 PASS**) |
-| **Database Live** | PostgreSQL `17.12` | **68** bảng (**67** bảng nghiệp vụ + `alembic_version`), **91** FKs, **0** schema drift |
+| **Database Live** | PostgreSQL `17.12` | **71** bảng (**70** bảng nghiệp vụ + `alembic_version`), **94** FKs, **0** schema drift |
 | **Đồ thị Tri thức (Local)** | `graphify-out/` | **7,270 nodes · 19,607 edges · 336 communities** (`GRAPH_REPORT.md`, `graph.html`) |
 
 ---
@@ -132,6 +132,7 @@ flowchart LR
 - [x] Luồng thanh toán 3 bước bảo mật (`/billing`) & đồng bộ hai chiều Hết hạn / Hủy đơn `payOS` (`expiredAt` + `GET→POST /cancel` + server-side `bank_instruction` stripping)
 - [x] Lộ trình duy nhất ghi đè nguyên tử, Khởi động nhanh động 4 bước & tích mốc trực tiếp trên `/dashboard`
 - [x] Chuẩn hóa Chức danh Chuẩn (`job_roles`) & giao diện CRUD Control Panel `/admin/job-roles` + `StandardizedRoleSelect` xuyên suốt `/profile`, `/resume`, `/career`
+- [x] Hệ thống Điều phối AI Hybrid Local (Ollama 0 VNĐ) + BYOK cá nhân mã hóa AES-256-GCM (`/ai-settings`, `/admin/ai-ops`) & trang **Cấu hình Ollama Local AI bảo mật trong Control Panel** (`/admin/ollama`: SSRF Guard, AES-256-GCM proxy token vault, live `/api/tags` + `/api/ps` telemetry, RBAC + Audit Log; **194/194 pytest PASS**, **39/39 Next.js build PASS**)
 
 ### Chưa hoàn thành / Điều kiện mở khóa Production Go-Live (`[ ]`)
 - [ ] Thiết lập VPS Production (Ubuntu LTS, Docker Engine, UFW, SSH key-only), trỏ DNS domain thật & kích hoạt chứng chỉ TLS/HTTPS
@@ -153,3 +154,11 @@ flowchart LR
   - Triển khai ghi đè nguyên tử 1 lộ trình duy nhất (`CareerService`), Khởi động nhanh động 4 bước & tích mốc trực tiếp trên `/dashboard`, luồng thanh toán 3 bước `/billing` và tối ưu Responsive Desktop/Mobile.
   - Nâng cấp component `<Textarea>` dùng chung sang Auto-Grow (`[field-sizing:content]` + `ResizeObserver` fallback, 0 thanh cuộn nội bộ trên 6/6 ô `/profile` Bước 1–2 cả Desktop & Mobile); nới rộng lưới `Nghề nghiệp L4` (`md:col-span-2`), `Cấp 2 · Ngành nghề` (`md:col-span-5`), `Phân loại kỹ năng` (`md:col-span-6`); chuẩn hóa nhãn `Liên kết GitHub / Website Portfolio` và tự động ẩn khối liên kết cho lao động phổ thông (`general-laborer`, `entry_unskilled`, `culinary-chef`) kèm nút mở rộng tùy chọn.
   - Sửa lỗi CI job `Database (PostgreSQL 17 Migration & Schema Integrity)` trong `.github/workflows/ci.yml`: thay cú pháp `alembic history -r -5:head` (bị Python 3.12 `argparse` từ chối) sang `alembic history | head -n 10` và gia cố trích xuất `CURRENT_REV`/`HEAD_REV`.
+  - Triển khai **Hệ thống Điều phối AI Hybrid Local (Ollama 0 VNĐ) & BYOK cá nhân mã hóa AES-256-GCM** (`022_ai_routing_and_user_agents` — 3 bảng mới `ai_provider_catalog`, `ai_feature_routes`, `user_ai_configs`; 10 AI Providers & 14 Feature Routes động 100% trong PostgreSQL):
+    - Tác vụ không chuyên sâu (`local_first`: tạo CV, chấm ATS, chấm JD, Cover Letter, Portfolio, Nháp tài liệu, LinkedIn, Dịch): ưu tiên **1. Ollama Local (0 VNĐ, không trừ lượt) → 2. AI cá nhân BYOK (không trừ lượt hệ thống) → 3. AI Hệ thống**.
+    - Tác vụ chuyên sâu (`cloud_deep`: Lương, Khóa học, Lộ trình, Skill Gap, Phỏng vấn): ưu tiên **1. BYOK Cloud → 2. AI trả phí Hệ thống** (Admin tự chỉnh tier từng tác vụ tại Control Panel `/admin/ai-ops`).
+    - Kho khóa BYOK riêng từng người dùng (`backend/var/ai_user_vault/user_<hex>.enc`, gitignored, mã hóa **AES-256-GCM + AAD = `user_id`** chống đánh tráo file chéo user, không lưu khóa gốc trong DB, không trả về frontend) kèm trang `/ai-settings` hỗ trợ Kiểm tra kết nối & Hủy khóa.
+  - Xây dựng trang **Cấu hình Ollama Local AI bảo mật trong Control Panel (`/admin/ollama`)**:
+    - Backend (`backend/app/modules/ai_gateway/ollama_admin.py`, `api_router.py`): API `GET/PUT /api/v1/admin/ollama/config`, `POST /api/v1/admin/ollama/test`, `POST /api/v1/admin/ollama/sync-models` bảo vệ bởi RBAC (`ai_governance:read` / `ai_governance:write`), lưu snapshot phiên bản hóa vào `config_versions` (`ai.ollama.settings`) và ghi nhật ký bất biến `admin_audit_events`.
+    - Bảo mật tuyệt đối: **SSRF & Redirect Guard** (`validate_ollama_base_url` chặn `169.254.169.254`, `100.100.100.200`, `metadata.google.internal`, `0.0.0.0`, link-local, userinfo/query/fragment, HTTP không mã hóa ra ngoài LAN và `follow_redirects=False`); Bearer Token reverse-proxy mã hóa **AES-256-GCM** vào server vault riêng (0 plaintext trong DB/response); `AIGatewayService` đọc cấu hình động tại runtime không cần restart server.
+    - Kiểm chứng thực tế: **194/194 backend pytest PASS** (gồm 16 test SSRF & vault mới), **39/39 trang Next.js build PASS** (0 lỗi TS/ESLint), xác minh live trên `http://localhost:3000/admin/ollama` (Desktop 1280×800 & Mobile 375×812): kết nối thật `Ollama v0.40.25`, `qwen2.5:3b` (`1.8 GB · 3.1B · Q4_K_M`), test JSON Live `200 OK` (`6033ms`) và cập nhật tức thì `/api/ps` (`1 đang chạy`), 0 lỗi console, 0 lỗi API 4xx/5xx.
