@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
@@ -185,7 +185,7 @@ jobs:
           pip-audit --desc --skip-editable || echo "::warning::Review pip-audit advisories in Phase 11 Security Register"
 
       - name: Setup Node.js for npm audit
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
