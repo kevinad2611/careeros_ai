@@ -95,9 +95,7 @@ async def test_admin_ollama_connection(
     _ctx: Annotated[AdminContext, Depends(require_permission("ai_governance:write"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, object]:
-    data = await OllamaAdminService.test_admin_ollama_connection(
-        db, model_override=payload.model
-    )
+    data = await OllamaAdminService.test_admin_ollama_connection(db, model_override=payload.model)
     return build_success_envelope(data=data, request_id=request.state.request_id)
 
 

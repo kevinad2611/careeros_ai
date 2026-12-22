@@ -18,6 +18,8 @@ import {
   HardDrive,
   Layers,
   Lock,
+  LogOut,
+  MapPin,
   Menu,
   ShieldCheck,
   Sliders,
@@ -25,13 +27,15 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useLogoutMutation } from "@/features/auth/hooks/use-auth";
+import { ApiClientError } from "@/lib/api-client";
 import { getAdminDict, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useAdminPermissionsQuery } from "../hooks";
@@ -42,11 +46,22 @@ interface AdminShellProps {
 
 export function AdminShell({ children }: AdminShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const logoutMutation = useLogoutMutation();
   const { locale } = useI18n();
   const isVi = locale === "vi";
   const t = getAdminDict(locale);
   const permsQuery = useAdminPermissionsQuery();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  async function handleSwitchToAdminLogin() {
+    try {
+      await logoutMutation.mutateAsync();
+    } catch {
+      // Ignore logout network error and still route to login
+    }
+    router.replace(`/login?next=${encodeURIComponent(pathname || "/admin")}`);
+  }
 
   if (permsQuery.isLoading) {
     return (
@@ -58,21 +73,56 @@ export function AdminShell({ children }: AdminShellProps) {
   }
 
   if (permsQuery.isError || !permsQuery.data) {
+    const isUnauthenticated =
+      permsQuery.error instanceof ApiClientError && permsQuery.error.status === 401;
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-6">
-        <Card className="w-full max-w-md border-error/30">
+      <div className="flex min-h-screen w-full items-center justify-center bg-background p-6">
+        <Card className="w-full max-w-md border-error/30 shadow-sm">
           <CardContent className="space-y-4 p-6 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-error/10 text-error">
               <Lock className="h-6 w-6" />
             </div>
-            <h1 className="text-lg font-bold text-foreground">{t.forbidden.title}</h1>
-            <p className="text-sm text-text-secondary">{t.forbidden.desc}</p>
-            <Button asChild className="w-full">
-              <Link href="/dashboard">
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                {t.forbidden.cta}
-              </Link>
-            </Button>
+            <h1 className="text-lg font-bold text-foreground">
+              {isUnauthenticated
+                ? isVi
+                  ? "Vui lòng đăng nhập tài khoản Quản trị (401)"
+                  : "Admin Sign-In Required (401)"
+                : t.forbidden.title}
+            </h1>
+            <p className="text-sm leading-relaxed text-text-secondary">
+              {isUnauthenticated
+                ? isVi
+                  ? "Phiên đăng nhập chưa được xác thực hoặc đã hết hạn. Vui lòng đăng nhập lại bằng tài khoản quản trị nền tảng."
+                  : "Your session is missing or expired. Please sign in with a platform administrator account."
+                : t.forbidden.desc}
+            </p>
+            <div className="space-y-2 pt-1">
+              <Button
+                type="button"
+                className="w-full"
+                onClick={handleSwitchToAdminLogin}
+                disabled={logoutMutation.isPending}
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                {isVi
+                  ? "Đăng xuất & Đăng nhập tài khoản Quản trị"
+                  : "Sign Out & Sign In as Admin"}
+              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" size="sm" asChild>
+                  <Link href="/employer">
+                    <Building2 className="mr-1.5 h-3.5 w-3.5" />
+                    {isVi ? "Cổng Nhà tuyển dụng" : "Employer Portal"}
+                  </Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href="/">
+                    <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+                    {isVi ? "Về Trang chủ" : "Home"}
+                  </Link>
+                </Button>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -152,6 +202,12 @@ export function AdminShell({ children }: AdminShellProps) {
           icon: CheckSquare,
           required: "master_data:read",
         },
+        {
+          href: "/admin/locations",
+          label: isVi ? "Địa giới 2 cấp & KCN" : "VN 2-Tier Locations & KCN",
+          icon: MapPin,
+          required: "master_data:read",
+        },
       ],
     },
     {
@@ -166,6 +222,12 @@ export function AdminShell({ children }: AdminShellProps) {
           required: "configs:read",
         },
         { href: "/admin/users", label: t.nav.users, icon: Users, required: "users:read" },
+        {
+          href: "/admin/employers",
+          label: isVi ? "Duyệt KYC Doanh nghiệp" : "Employer KYC Review",
+          icon: Building2,
+          required: "users:read",
+        },
         { href: "/admin/audit", label: t.nav.audit, icon: FileSearch, required: "audit_logs:read" },
       ],
     },

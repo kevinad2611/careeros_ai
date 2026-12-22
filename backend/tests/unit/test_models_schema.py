@@ -9,10 +9,12 @@ from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.billing import models as billing_models  # noqa: F401
 from app.modules.career import models as career_models  # noqa: F401
 from app.modules.catalog import models as catalog_models  # noqa: F401
+from app.modules.employer import models as employer_models  # noqa: F401
 from app.modules.i18n import models as i18n_models  # noqa: F401
 from app.modules.interview import models as interview_models  # noqa: F401
 from app.modules.learning import models as learning_models  # noqa: F401
 from app.modules.linkedin import models as linkedin_models  # noqa: F401
+from app.modules.location import models as location_models  # noqa: F401
 from app.modules.portfolio import models as portfolio_models  # noqa: F401
 from app.modules.profile import models as profile_models  # noqa: F401
 from app.modules.referral import models as referral_models  # noqa: F401
@@ -20,6 +22,7 @@ from app.modules.resume import models as resume_models  # noqa: F401
 from app.modules.salary import models as salary_models  # noqa: F401
 from app.modules.subscription import models as subscription_models  # noqa: F401
 from app.modules.taxonomy import models as taxonomy_models  # noqa: F401
+from app.modules.worker_dossier import models as worker_dossier_models  # noqa: F401
 
 EXPECTED_TABLES = {
     # MVP v1.0 (16 tables)
@@ -104,13 +107,27 @@ EXPECTED_TABLES = {
     "ai_provider_catalog",
     "ai_feature_routes",
     "user_ai_configs",
+    # Phase 12 Stage 1: Vietnam 2-Tier Administrative Locations & KCN (3 tables, migration 023)
+    "vn_admin_provinces",
+    "vn_admin_wards",
+    "vn_industrial_zones",
+    # Phase 12 Stage 2: Worker Dossier & Encrypted CCCD Vault metadata (1 table, migration 024)
+    "worker_dossiers",
+    # Phase 12 Stage 3-6: Employer KYC, Team RBAC, Jobs, B2B Billing & Invitations (7 tables)
+    "employer_accounts",
+    "employer_members",
+    "employer_job_postings",
+    "employer_b2b_plans",
+    "employer_wallets",
+    "employer_b2b_orders",
+    "interview_invitations",
 }
 
 
 def test_all_16_ddd_tables_registered() -> None:
     registered = set(Base.metadata.tables.keys())
     assert registered == EXPECTED_TABLES
-    assert len(registered) == 70
+    assert len(registered) == 81
 
 
 def test_every_table_uses_uuid_primary_key_and_utc_created_at() -> None:
@@ -128,17 +145,13 @@ def test_key_constraints_and_jsonb_columns() -> None:
     assert isinstance(resume_analysis.c.recommendations.type, JSONB)
     assert isinstance(resume_analysis.c.score_breakdown.type, JSONB)
     assert any(
-        "ats_score" in str(c.sqltext)
-        for c in resume_analysis.constraints
-        if hasattr(c, "sqltext")
+        "ats_score" in str(c.sqltext) for c in resume_analysis.constraints if hasattr(c, "sqltext")
     )
 
     skill_gaps = Base.metadata.tables["skill_gaps"]
     assert isinstance(skill_gaps.c.missing_skills.type, JSONB)
     assert any(
-        "readiness_score" in str(c.sqltext)
-        for c in skill_gaps.constraints
-        if hasattr(c, "sqltext")
+        "readiness_score" in str(c.sqltext) for c in skill_gaps.constraints if hasattr(c, "sqltext")
     )
 
     portfolios = Base.metadata.tables["portfolios"]

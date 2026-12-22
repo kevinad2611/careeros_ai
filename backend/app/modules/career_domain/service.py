@@ -326,9 +326,7 @@ class CareerDomainService:
     async def ensure_default_job_roles_seeded(db: AsyncSession) -> None:
         """Idempotently seed canonical bilingual standardized job roles and L4 links."""
         try:
-            existing_codes = set(
-                (await db.scalars(select(JobRole.code))).all()
-            )
+            existing_codes = set((await db.scalars(select(JobRole.code))).all())
             missing = [item for item in DEFAULT_JOB_ROLES if item["code"] not in existing_codes]
             if not missing:
                 return

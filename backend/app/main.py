@@ -20,10 +20,12 @@ from app.modules.billing.router import router as billing_router
 from app.modules.career.router import router as career_router
 from app.modules.career_domain.router import router as career_domain_router
 from app.modules.catalog.router import router as catalog_router
+from app.modules.employer.router import router as employer_router
 from app.modules.i18n.router import router as i18n_router
 from app.modules.interview.router import router as interview_router
 from app.modules.learning.router import router as learning_router
 from app.modules.linkedin.router import router as linkedin_router
+from app.modules.location.router import router as location_router
 from app.modules.portfolio.router import router as portfolio_router
 from app.modules.profile.router import router as profile_router
 from app.modules.referral.router import router as referral_router
@@ -31,6 +33,7 @@ from app.modules.resume.router import router as resume_router
 from app.modules.salary.router import router as salary_router
 from app.modules.subscription.router import router as subscription_router
 from app.modules.taxonomy.router import router as taxonomy_router
+from app.modules.worker_dossier.router import router as worker_dossier_router
 
 
 def create_app() -> FastAPI:
@@ -87,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(interview_router, prefix=settings.api_v1_prefix)
     app.include_router(salary_router, prefix=settings.api_v1_prefix)
     app.include_router(linkedin_router, prefix=settings.api_v1_prefix)
+    app.include_router(location_router, prefix=settings.api_v1_prefix)
     app.include_router(analytics_router, prefix=settings.api_v1_prefix)
     app.include_router(learning_router, prefix=settings.api_v1_prefix)
     app.include_router(referral_router, prefix=settings.api_v1_prefix)
@@ -97,6 +101,8 @@ def create_app() -> FastAPI:
     app.include_router(i18n_router, prefix=settings.api_v1_prefix)
     app.include_router(taxonomy_router, prefix=settings.api_v1_prefix)
     app.include_router(career_domain_router, prefix=settings.api_v1_prefix)
+    app.include_router(worker_dossier_router, prefix=settings.api_v1_prefix)
+    app.include_router(employer_router, prefix=settings.api_v1_prefix)
 
     if settings.app_env == "development":
         LOCAL_STORAGE_DIR.mkdir(parents=True, exist_ok=True)

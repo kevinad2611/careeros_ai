@@ -452,10 +452,7 @@ _SECTOR_BY_CODE: dict[str, tuple[TaxonomyGroup, TaxonomySector]] = {
     s.code: (g, s) for g in CAREER_TAXONOMY_TREE for s in g.sectors
 }
 _SPEC_BY_CODE: dict[str, tuple[TaxonomyGroup, TaxonomySector, TaxonomySpecialization]] = {
-    sp.code: (g, s, sp)
-    for g in CAREER_TAXONOMY_TREE
-    for s in g.sectors
-    for sp in s.specializations
+    sp.code: (g, s, sp) for g in CAREER_TAXONOMY_TREE for s in g.sectors for sp in s.specializations
 }
 
 

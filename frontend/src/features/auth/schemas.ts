@@ -14,6 +14,7 @@ export const userClassSchema = z.enum([
   "data_analyst",
   "engineer",
   "it_manager",
+  "employer",
 ]);
 
 const strongPasswordSchema = z

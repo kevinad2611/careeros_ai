@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiClientError } from "@/lib/api-client";
 import {
@@ -30,9 +30,11 @@ export function useRegisterMutation() {
 }
 
 export function useLoginMutation() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: loginUser,
     onSuccess: (data) => {
+      queryClient.clear();
       setAuthSession(data.access_token);
       toast.success(`Chào mừng trở lại, ${data.user.full_name}!`);
     },
@@ -41,10 +43,12 @@ export function useLoginMutation() {
 }
 
 export function useLogoutMutation() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: logoutUser,
     onSettled: () => {
       clearAuthSession();
+      queryClient.clear();
     },
     onSuccess: () => {
       toast.success("Đã đăng xuất an toàn.");

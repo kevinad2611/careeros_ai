@@ -43,10 +43,10 @@ class GeminiProvider(BaseAIProvider):
                 )
             except AIProviderError as exc:
                 last_error = exc
-                is_retryable = (
-                    exc.code in {"PROVIDER_TIMEOUT", "PROVIDER_NETWORK_ERROR"}
-                    or exc.code in {f"HTTP_{code}" for code in _TRANSIENT_HTTP_CODES}
-                )
+                is_retryable = exc.code in {
+                    "PROVIDER_TIMEOUT",
+                    "PROVIDER_NETWORK_ERROR",
+                } or exc.code in {f"HTTP_{code}" for code in _TRANSIENT_HTTP_CODES}
                 if not is_retryable or idx == len(candidate_models) - 1:
                     raise
 
@@ -83,9 +83,7 @@ class GeminiProvider(BaseAIProvider):
                 self.provider_name, "PROVIDER_TIMEOUT", "Gemini request timed out."
             ) from exc
         except httpx.HTTPError as exc:
-            raise AIProviderError(
-                self.provider_name, "PROVIDER_NETWORK_ERROR", str(exc)
-            ) from exc
+            raise AIProviderError(self.provider_name, "PROVIDER_NETWORK_ERROR", str(exc)) from exc
 
         latency_ms = int((time.perf_counter() - started) * 1000)
         if response.status_code >= 400:

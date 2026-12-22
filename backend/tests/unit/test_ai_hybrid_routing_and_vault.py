@@ -140,9 +140,7 @@ async def test_hybrid_routing_local_first_uses_ollama_zero_cost_non_billable() -
     assert res.cost_usd == Decimal("0")
     dyn_spy.assert_awaited_once()
     usage_logs = [
-        call.args[0]
-        for call in mock_db.add.call_args_list
-        if isinstance(call.args[0], AIUsageLog)
+        call.args[0] for call in mock_db.add.call_args_list if isinstance(call.args[0], AIUsageLog)
     ]
     assert len(usage_logs) == 1
     assert usage_logs[0].billable is False
@@ -242,9 +240,7 @@ async def test_hybrid_routing_local_first_falls_back_to_user_byok_when_ollama_do
     assert res.cost_usd == Decimal("0")
     assert res.fallback_used is True
     usage_logs = [
-        call.args[0]
-        for call in mock_db.add.call_args_list
-        if isinstance(call.args[0], AIUsageLog)
+        call.args[0] for call in mock_db.add.call_args_list if isinstance(call.args[0], AIUsageLog)
     ]
     assert usage_logs[0].billable is False
 

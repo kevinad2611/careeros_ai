@@ -1,11 +1,12 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
+    DateTime,
     ForeignKey,
     Index,
     Numeric,
@@ -34,6 +35,12 @@ class UserProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "industry_sector_code",
             "specialization_code",
             postgresql_where=text("specialization_code IS NOT NULL"),
+        ),
+        Index(
+            "idx_user_profiles_local_hiring",
+            "open_to_work",
+            "temporary_province_code",
+            "temporary_ward_code",
         ),
     )
 
@@ -77,6 +84,62 @@ class UserProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     primary_occupation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("career_occupations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # ── Phase 12 Stage 1: Vietnam 2-tier Residence (Resolution 202/2025/QH15) & Local Matching ──
+    permanent_province_code: Mapped[str | None] = mapped_column(
+        String(16),
+        ForeignKey("vn_admin_provinces.code", ondelete="SET NULL"),
+        nullable=True,
+    )
+    permanent_ward_code: Mapped[str | None] = mapped_column(
+        String(24),
+        ForeignKey("vn_admin_wards.code", ondelete="SET NULL"),
+        nullable=True,
+    )
+    permanent_street: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    same_as_permanent_address: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    temporary_province_code: Mapped[str | None] = mapped_column(
+        String(16),
+        ForeignKey("vn_admin_provinces.code", ondelete="SET NULL"),
+        nullable=True,
+    )
+    temporary_ward_code: Mapped[str | None] = mapped_column(
+        String(24),
+        ForeignKey("vn_admin_wards.code", ondelete="SET NULL"),
+        nullable=True,
+    )
+    temporary_street: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    preferred_industrial_zone_code: Mapped[str | None] = mapped_column(
+        String(48),
+        ForeignKey("vn_industrial_zones.code", ondelete="SET NULL"),
+        nullable=True,
+    )
+    commute_radius_km: Mapped[int] = mapped_column(
+        SmallInteger,
+        nullable=False,
+        default=15,
+        server_default=text("15"),
+    )
+    open_to_work: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    pdpl_recruitment_consent: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    pdpl_consent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
         nullable=True,
     )
 

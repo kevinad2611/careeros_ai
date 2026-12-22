@@ -202,9 +202,7 @@ class TaxonomyMasterService:
         ):
             rows = (
                 await db.execute(
-                    select(col, func.count(UserProfile.id))
-                    .where(col.is_not(None))
-                    .group_by(col)
+                    select(col, func.count(UserProfile.id)).where(col.is_not(None)).group_by(col)
                 )
             ).all()
             for code, cnt in rows:
@@ -568,9 +566,7 @@ class TaxonomyMasterService:
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
-        dup = await db.scalar(
-            select(TaxonomyAlias).where(TaxonomyAlias.old_code == old_code)
-        )
+        dup = await db.scalar(select(TaxonomyAlias).where(TaxonomyAlias.old_code == old_code))
         if dup is not None:
             raise AppException(
                 code="ALIAS_ALREADY_EXISTS",

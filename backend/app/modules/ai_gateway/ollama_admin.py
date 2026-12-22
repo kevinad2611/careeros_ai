@@ -230,7 +230,7 @@ class OllamaAdminService:
             )
             .order_by(ConfigVersion.version.desc())
         )
-        val_json = (cfg_ver.value_json if cfg_ver and isinstance(cfg_ver.value_json, dict) else {})
+        val_json = cfg_ver.value_json if cfg_ver and isinstance(cfg_ver.value_json, dict) else {}
         base_url = (
             provider.default_base_url if provider else cfg.ollama_base_url
         ) or cfg.ollama_base_url

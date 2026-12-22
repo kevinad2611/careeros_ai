@@ -34,9 +34,7 @@ def test_w2_dag_promotion_cycle_validator() -> None:
         )
         is True
     )
-    assert (
-        has_promotion_cycle([("A", "B", "promotion"), ("B", "A", "lateral")]) is False
-    )
+    assert has_promotion_cycle([("A", "B", "promotion"), ("B", "A", "lateral")]) is False
 
 
 @pytest.mark.asyncio

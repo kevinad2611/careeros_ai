@@ -1,8 +1,13 @@
 "use client";
 
-import { Briefcase, Compass, Layers, Link2 } from "lucide-react";
+import { Briefcase, Compass, Factory, Layers, Link2, Lock, MapPin, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+  VnAddressSelector,
+  useVnIndustrialZonesQuery,
+} from "@/components/shared/VnAddressSelector";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,6 +27,10 @@ interface PersonalInfoTabProps {
   data: ProfileFormData;
   onChange: (patch: Partial<ProfileFormData>) => void;
   requirePositioning?: boolean;
+  openToWorkLocked?: boolean;
+  openToWorkLockCompany?: string | null;
+  openToWorkLockStartDate?: string | null;
+  onJumpToExperiences?: () => void;
 }
 
 const GOAL_OPTIONS = [
@@ -35,6 +44,10 @@ export function PersonalInfoTab({
   data,
   onChange,
   requirePositioning = false,
+  openToWorkLocked = false,
+  openToWorkLockCompany = null,
+  openToWorkLockStartDate = null,
+  onJumpToExperiences,
 }: PersonalInfoTabProps) {
   const { locale } = useI18n();
   const isVi = locale === "vi";
@@ -44,6 +57,11 @@ export function PersonalInfoTab({
   const { data: occupations = [] } = usePublicOccupationsQuery();
   const { data: jobLevels = [] } = useJobLevelsQuery();
   const upsertPos = useUpsertCareerPositionMutation();
+  const activeSearchProvince =
+    (data.same_as_permanent_address
+      ? data.permanent_province_code
+      : data.temporary_province_code) ?? data.permanent_province_code;
+  const { data: industrialZones = [] } = useVnIndustrialZonesQuery(activeSearchProvince);
 
   const isTech = !data.industry_group_code || data.industry_group_code === "tech-data";
   const showGithubMode = careerCtx ? careerCtx.show_github_field : isTech;
@@ -234,14 +252,243 @@ export function PersonalInfoTab({
         />
       </div>
 
-      <div className={showLinksSection ? "min-w-0 space-y-1.5" : "min-w-0 space-y-1.5 md:col-span-2"}>
-        <Label htmlFor="prof-location">{t.location}</Label>
-        <Input
-          id="prof-location"
-          value={data.location ?? ""}
-          onChange={(e) => onChange({ location: e.target.value || null })}
-          placeholder={t.locationPlaceholder}
+      {/* Phase 12 Stage 1: Vietnam 2-Tier Residence (01/07/2025) & Local Job Matching */}
+      <div className="space-y-4 rounded-xl border border-primary/20 bg-primary/[0.03] p-4 md:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">
+              <MapPin className="h-4 w-4 text-primary" />
+              {isVi
+                ? "Địa chỉ Cư trú & Khu vực Tìm việc (Địa giới 2 cấp mới 01/07/2025)"
+                : "Residence & Local Job Area (Vietnam 2-Tier Admin Units)"}
+            </p>
+            <p className="mt-0.5 text-xs text-text-secondary">
+              {isVi
+                ? "Tách bạch Thường trú (căn cứ Sơ yếu lý lịch / HĐLĐ) và Tạm trú (căn cứ gợi ý việc làm gần nhà & KCN lân cận)."
+                : "Separates Permanent Residence (for Labor Contracts) and Current/Temporary Residence (for nearby job matching)."}
+            </p>
+          </div>
+          <Badge variant="ai" className="text-[10px]">
+            34 Tỉnh/Thành · NQ 202/2025/QH15
+          </Badge>
+        </div>
+
+        <VnAddressSelector
+          idPrefix="perm-addr"
+          title={isVi ? "1. Nơi ở thường trú (Theo CCCD / Căn cứ Hợp đồng lao động)" : "1. Permanent Residence"}
+          provinceCode={data.permanent_province_code}
+          wardCode={data.permanent_ward_code}
+          street={data.permanent_street}
+          isVi={isVi}
+          onChange={(patch) =>
+            onChange({
+              permanent_province_code: patch.province_code,
+              permanent_ward_code: patch.ward_code,
+              permanent_street: patch.street,
+              ...(data.same_as_permanent_address
+                ? {
+                    temporary_province_code: patch.province_code,
+                    temporary_ward_code: patch.ward_code,
+                    temporary_street: patch.street,
+                  }
+                : {}),
+            })
+          }
         />
+
+        <label className="flex items-center gap-2 text-xs font-medium text-foreground">
+          <input
+            type="checkbox"
+            checked={Boolean(data.same_as_permanent_address)}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              onChange({
+                same_as_permanent_address: checked,
+                ...(checked
+                  ? {
+                      temporary_province_code: data.permanent_province_code ?? null,
+                      temporary_ward_code: data.permanent_ward_code ?? null,
+                      temporary_street: data.permanent_street ?? null,
+                    }
+                  : {}),
+              });
+            }}
+            className="h-4 w-4 rounded border-border accent-primary"
+          />
+          {isVi
+            ? "Địa chỉ tạm trú / nơi ở hiện tại giống với nơi ở thường trú"
+            : "Current / temporary residence is the same as permanent residence"}
+        </label>
+
+        {!data.same_as_permanent_address ? (
+          <VnAddressSelector
+            idPrefix="temp-addr"
+            title={
+              isVi
+                ? "2. Địa chỉ tạm trú / Nơi ở hiện tại (Ưu tiên lọc việc làm gần nhà)"
+                : "2. Temporary / Current Residence (Used for Nearby Jobs)"
+            }
+            provinceCode={data.temporary_province_code}
+            wardCode={data.temporary_ward_code}
+            street={data.temporary_street}
+            isVi={isVi}
+            onChange={(patch) =>
+              onChange({
+                temporary_province_code: patch.province_code,
+                temporary_ward_code: patch.ward_code,
+                temporary_street: patch.street,
+              })
+            }
+          />
+        ) : null}
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="min-w-0 space-y-1 sm:col-span-2">
+            <Label htmlFor="prof-kcn" className="flex items-center gap-1.5 text-xs">
+              <Factory className="h-3.5 w-3.5 text-primary" />
+              {isVi ? "Khu công nghiệp / KCX ưu tiên gần nhà (Tùy chọn)" : "Preferred Industrial Park (Optional)"}
+            </Label>
+            <select
+              id="prof-kcn"
+              value={data.preferred_industrial_zone_code ?? ""}
+              onChange={(e) =>
+                onChange({ preferred_industrial_zone_code: e.target.value || null })
+              }
+              className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+            >
+              <option value="">
+                {isVi ? "-- Không giới hạn / Chọn KCN ưu tiên --" : "-- Any / Select Industrial Park --"}
+              </option>
+              {industrialZones.map((iz) => (
+                <option key={iz.code} value={iz.code}>
+                  {iz.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor="prof-radius" className="text-xs">
+              {isVi ? "Bán kính tìm việc" : "Commute Radius"}
+            </Label>
+            <select
+              id="prof-radius"
+              value={data.commute_radius_km ?? 15}
+              onChange={(e) => onChange({ commute_radius_km: Number(e.target.value) || 15 })}
+              className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+            >
+              {[5, 10, 15, 20, 30, 50].map((km) => (
+                <option key={km} value={km}>
+                  {isVi ? `Trong vòng ${km} km` : `Within ${km} km`}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* PDPL 2026 Consent + Open To Work */}
+        <div className="space-y-2.5 rounded-lg border border-border bg-surface p-3.5">
+          <label className="flex items-start gap-2.5 text-xs text-foreground">
+            <input
+              type="checkbox"
+              checked={Boolean(data.pdpl_recruitment_consent)}
+              onChange={(e) => {
+                const consent = e.target.checked;
+                onChange({
+                  pdpl_recruitment_consent: consent,
+                  ...(!consent ? { open_to_work: false } : {}),
+                });
+              }}
+              className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+            />
+            <span>
+              <strong className="inline-flex items-center gap-1 text-foreground">
+                <ShieldCheck className="h-3.5 w-3.5 text-success" />
+                {isVi
+                  ? "Đồng thuận xử lý dữ liệu tuyển dụng (Luật Bảo vệ Dữ liệu Cá nhân 01/01/2026)"
+                  : "Recruitment Data Consent (Vietnam Personal Data Protection Law 2026)"}
+              </strong>
+              <span className="mt-0.5 block text-[11px] text-text-secondary">
+                {isVi
+                  ? "Doanh nghiệp đã xác thực MST chỉ thấy Xã/Phường, khoảng cách ước tính, nghề và kỹ năng — tuyệt đối ẩn Số nhà, SĐT, Email và CCCD cho đến khi bạn tự bấm đồng ý phỏng vấn."
+                  : "Verified employers only see Ward/Province, distance, occupation & skills — street, phone, email, and ID stay strictly hidden until you accept an interview."}
+              </span>
+            </span>
+          </label>
+
+          <label
+            className={`flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs ${
+              openToWorkLocked
+                ? "cursor-not-allowed border-border bg-surface-muted/70 text-text-muted opacity-60"
+                : data.pdpl_recruitment_consent
+                  ? "border-success/30 bg-success/5 text-foreground"
+                  : "border-border bg-background/60 text-text-muted opacity-70"
+            }`}
+          >
+            <span className="flex items-center gap-1.5 font-semibold">
+              {openToWorkLocked ? <Lock className="h-3.5 w-3.5 shrink-0" /> : null}
+              {isVi
+                ? openToWorkLocked
+                  ? "Trạng thái Đang tìm việc đã tự động tắt (Bạn đã trúng tuyển)"
+                  : "Bật trạng thái Đang tìm việc (cho phép doanh nghiệp gần nhà đề xuất phỏng vấn)"
+                : openToWorkLocked
+                  ? "Open to Work locked (Currently hired)"
+                  : "Enable Open to Work (allow nearby verified employers to invite me)"}
+            </span>
+            <input
+              type="checkbox"
+              disabled={openToWorkLocked || !data.pdpl_recruitment_consent}
+              checked={!openToWorkLocked && Boolean(data.open_to_work && data.pdpl_recruitment_consent)}
+              onChange={(e) => onChange({ open_to_work: e.target.checked })}
+              className="h-4 w-4 rounded border-border accent-success disabled:cursor-not-allowed"
+            />
+          </label>
+
+          {openToWorkLocked ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-[11px] text-foreground">
+              <p className="leading-relaxed">
+                {isVi ? (
+                  <>
+                    Bạn đã trúng tuyển tại{" "}
+                    <strong>{openToWorkLockCompany || "doanh nghiệp"}</strong>
+                    {openToWorkLockStartDate
+                      ? ` (bắt đầu từ ${new Date(openToWorkLockStartDate).toLocaleDateString("vi-VN")})`
+                      : ""}
+                    . Kinh nghiệm làm việc đã được tự động thêm vào hồ sơ. Để mở khóa lại nút{" "}
+                    <strong>Đang tìm việc</strong>, hãy cập nhật{" "}
+                    <strong>ngày kết thúc làm việc</strong> tại Bước 2 (Kinh nghiệm).
+                  </>
+                ) : (
+                  <>
+                    You are currently hired at <strong>{openToWorkLockCompany}</strong>. Update
+                    your employment end date in Step 2 (Experience) to re-enable Open to Work.
+                  </>
+                )}
+              </p>
+              {onJumpToExperiences ? (
+                <button
+                  type="button"
+                  onClick={onJumpToExperiences}
+                  className="shrink-0 font-semibold text-primary hover:underline"
+                >
+                  {isVi ? "Cập nhật Kinh nghiệm →" : "Update Experience →"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor="prof-location" className="text-xs text-text-secondary">
+            {isVi ? "Địa điểm hiển thị tóm tắt trên CV / Portfolio (tự đồng bộ từ địa chỉ 2 cấp)" : t.location}
+          </Label>
+          <Input
+            id="prof-location"
+            value={data.location ?? ""}
+            onChange={(e) => onChange({ location: e.target.value || null })}
+            placeholder={t.locationPlaceholder}
+          />
+        </div>
       </div>
 
       {showLinksSection ? (

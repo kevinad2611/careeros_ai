@@ -363,9 +363,7 @@ async def trigger_admin_database_backup(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, object]:
     """Trigger an encrypted Master Backup or Daily Incremental Delta Backup immediately."""
-    artifact = await DatabaseBackupService.run_backup(
-        db, payload=payload, actor_id=ctx.user_id
-    )
+    artifact = await DatabaseBackupService.run_backup(db, payload=payload, actor_id=ctx.user_id)
     return build_success_envelope(artifact.model_dump(mode="json"), request.state.request_id)
 
 

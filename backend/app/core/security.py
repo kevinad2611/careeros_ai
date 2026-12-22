@@ -78,6 +78,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
                 token,
                 signing_key.key,
                 algorithms=[alg],
+                leeway=30,
                 **decode_kwargs,
             )
             return payload
@@ -86,6 +87,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
             token,
             settings.supabase_jwt_secret,
             algorithms=[settings.jwt_algorithm],
+            leeway=30,
             **decode_kwargs,
         )
         return payload

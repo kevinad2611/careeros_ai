@@ -505,9 +505,11 @@ class DatabaseBackupService:
         buckets = DatabaseBackupService._scan_vault(vault_root, retained)
         month_bucket = next((b for b in buckets if b.month_key == month_key), None)
 
-        ordered_tables, cols_by_table, pks_by_table = (
-            await DatabaseBackupService._introspect_public_tables(db)
-        )
+        (
+            ordered_tables,
+            cols_by_table,
+            pks_by_table,
+        ) = await DatabaseBackupService._introspect_public_tables(db)
 
         alembic_rev: str | None = None
         if "alembic_version" in cols_by_table:
@@ -818,9 +820,7 @@ class DatabaseBackupService:
             non_pk = [c for c in col_names if c not in pk_cols]
             pk_sql = ", ".join(_safe_ident(c) for c in pk_cols)
             if non_pk:
-                upd_sql = ", ".join(
-                    f"{_safe_ident(c)} = EXCLUDED.{_safe_ident(c)}" for c in non_pk
-                )
+                upd_sql = ", ".join(f"{_safe_ident(c)} = EXCLUDED.{_safe_ident(c)}" for c in non_pk)
                 stmt = text(f"{base_insert} ON CONFLICT ({pk_sql}) DO UPDATE SET {upd_sql}")
             else:
                 stmt = text(f"{base_insert} ON CONFLICT ({pk_sql}) DO NOTHING")
@@ -1051,9 +1051,7 @@ class DatabaseBackupService:
                 verified_tables += 1
                 verified_rows += int(cnt)
 
-            last_id = (
-                dailies_to_apply[-1].backup_id if dailies_to_apply else master.backup_id
-            )
+            last_id = dailies_to_apply[-1].backup_id if dailies_to_apply else master.backup_id
             steps.append(
                 RestoreStepLog(
                     step_number=step_num,

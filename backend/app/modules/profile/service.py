@@ -1,10 +1,14 @@
 import contextlib
 import uuid
+from datetime import date
 from decimal import Decimal
+from typing import Any
 
+from fastapi import status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import AppException
 from app.core.storage import R2StorageClient
 from app.modules.audit.service import AuditService
 from app.modules.auth.models import User
@@ -127,6 +131,75 @@ class ProfileService:
             score += 10
         return min(score, 100)
 
+    @staticmethod
+    async def get_active_hired_employment(
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        *,
+        experiences: list[Any] | None = None,
+    ) -> tuple[bool, str | None, date | None]:
+        """Return (locked, company_name, start_work_date) if candidate is actively hired.
+
+        A candidate hired via CareerOS AI has open_to_work locked OFF until they
+        update their Experience for that company with a non-null end_date and is_current=False.
+        """
+        from app.modules.employer.models import EmployerAccount, InterviewInvitation
+
+        raw_rows = (
+            await db.execute(
+                select(InterviewInvitation, EmployerAccount)
+                .join(EmployerAccount, EmployerAccount.id == InterviewInvitation.employer_id)
+                .where(
+                    InterviewInvitation.candidate_user_id == user_id,
+                    InterviewInvitation.status == "hired",
+                )
+                .order_by(InterviewInvitation.updated_at.desc())
+            )
+        ).all()
+        hired_rows = [
+            row
+            for row in raw_rows
+            if isinstance(row, tuple)
+            and len(row) == 2
+            and isinstance(row[0], InterviewInvitation)
+            and isinstance(row[1], EmployerAccount)
+        ]
+        if not hired_rows:
+            return False, None, None
+
+        exp_rows = (
+            list(experiences)
+            if experiences is not None
+            else list(
+                (await db.scalars(select(Experience).where(Experience.user_id == user_id))).all()
+            )
+        )
+        exp_by_id = {e.id: e for e in exp_rows if getattr(e, "id", None) is not None}
+
+        for inv, emp in hired_rows:
+            matched_exp = (
+                exp_by_id.get(inv.linked_experience_id)
+                if inv.linked_experience_id is not None
+                else None
+            )
+            if matched_exp is None:
+                norm_emp = emp.company_name.strip().lower()
+                matched_exp = next(
+                    (e for e in exp_rows if e.company.strip().lower() == norm_emp),
+                    None,
+                )
+            # Unlocked ONLY when the candidate recorded an explicit end_date & unchecked is_current
+            if matched_exp is not None and not matched_exp.is_current and matched_exp.end_date:
+                # Two-way sync: transition employer invitation to employment_ended & revoke PII
+                if inv.status == "hired":
+                    inv.status = "employment_ended"
+                    inv.end_work_date = matched_exp.end_date
+                    inv.contact_shared = False
+                continue
+            return True, emp.company_name, inv.start_work_date
+
+        return False, None, None
+
     @classmethod
     async def get_full_profile(cls, db: AsyncSession, user: User) -> ProfileResponse:
         profile = await cls.initialize_empty_profile(db, user.id)
@@ -213,6 +286,11 @@ class ProfileService:
             for row in skill_rows
         ]
 
+        locked, lock_company, lock_start = await cls.get_active_hired_employment(
+            db, user.id, experiences=experiences
+        )
+        effective_open_to_work = False if locked else bool(profile.open_to_work)
+
         return ProfileResponse(
             full_name=user.full_name,
             title=profile.title,
@@ -229,6 +307,21 @@ class ProfileService:
             specialization_code=profile.specialization_code,
             career_goal_intent=profile.career_goal_intent,
             primary_occupation_id=profile.primary_occupation_id,
+            permanent_province_code=profile.permanent_province_code,
+            permanent_ward_code=profile.permanent_ward_code,
+            permanent_street=profile.permanent_street,
+            same_as_permanent_address=bool(profile.same_as_permanent_address),
+            temporary_province_code=profile.temporary_province_code,
+            temporary_ward_code=profile.temporary_ward_code,
+            temporary_street=profile.temporary_street,
+            preferred_industrial_zone_code=profile.preferred_industrial_zone_code,
+            commute_radius_km=int(profile.commute_radius_km or 15),
+            open_to_work=effective_open_to_work,
+            open_to_work_locked=locked,
+            open_to_work_lock_company=lock_company,
+            open_to_work_lock_start_date=lock_start,
+            pdpl_recruitment_consent=bool(profile.pdpl_recruitment_consent),
+            pdpl_consent_at=profile.pdpl_consent_at,
             experiences=experiences,
             educations=educations,
             skills=skills,
@@ -361,11 +454,87 @@ class ProfileService:
         if payload.primary_occupation_id is not None:
             profile.primary_occupation_id = payload.primary_occupation_id
 
+        # Phase 12 Stage 1: Structured 2-tier VN residence & PDPL 2026 consent
+        profile.permanent_province_code = payload.permanent_province_code or None
+        profile.permanent_ward_code = payload.permanent_ward_code or None
+        profile.permanent_street = (payload.permanent_street or "").strip() or None
+        profile.same_as_permanent_address = payload.same_as_permanent_address
+        if payload.same_as_permanent_address:
+            profile.temporary_province_code = profile.permanent_province_code
+            profile.temporary_ward_code = profile.permanent_ward_code
+            profile.temporary_street = profile.permanent_street
+        else:
+            profile.temporary_province_code = payload.temporary_province_code or None
+            profile.temporary_ward_code = payload.temporary_ward_code or None
+            profile.temporary_street = (payload.temporary_street or "").strip() or None
+
+        profile.preferred_industrial_zone_code = payload.preferred_industrial_zone_code or None
+        profile.commute_radius_km = payload.commute_radius_km
+        # PDPL 2026: open_to_work requires explicit recruitment consent
+        profile.pdpl_recruitment_consent = payload.pdpl_recruitment_consent
+        if payload.pdpl_recruitment_consent and profile.pdpl_consent_at is None:
+            from datetime import UTC, datetime
+
+            profile.pdpl_consent_at = datetime.now(UTC)
+        elif not payload.pdpl_recruitment_consent:
+            profile.pdpl_consent_at = None
+        profile.open_to_work = bool(payload.open_to_work and payload.pdpl_recruitment_consent)
+
+        # Auto-derive display location summary from structured 2-tier address if set
+        active_prov = profile.temporary_province_code or profile.permanent_province_code
+        active_ward = profile.temporary_ward_code or profile.permanent_ward_code
+        if active_prov or active_ward or profile.preferred_industrial_zone_code:
+            from app.modules.location.service import LocationService
+
+            derived_loc = await LocationService.format_address_summary(
+                db,
+                province_code=active_prov,
+                ward_code=active_ward,
+                industrial_zone_code=profile.preferred_industrial_zone_code,
+            )
+            if derived_loc:
+                profile.location = derived_loc
+
+        # Capture previous hired-lock state BEFORE replacing experiences
+        was_locked, _, _ = await cls.get_active_hired_employment(db, user.id)
+
         # Replace experiences, educations, certifications atomically for current user
+        from app.modules.employer.models import InterviewInvitation
+
+        ended_end_date_by_exp: dict[uuid.UUID, date] = {}
+        try:
+            ended_raw = (
+                await db.execute(
+                    select(
+                        InterviewInvitation.linked_experience_id,
+                        InterviewInvitation.end_work_date,
+                    ).where(
+                        InterviewInvitation.candidate_user_id == user.id,
+                        InterviewInvitation.status == "employment_ended",
+                        InterviewInvitation.linked_experience_id.is_not(None),
+                        InterviewInvitation.end_work_date.is_not(None),
+                    )
+                )
+            ).all()
+            for row in ended_raw:
+                if (
+                    isinstance(row, tuple)
+                    and len(row) == 2
+                    and isinstance(row[0], uuid.UUID)
+                    and isinstance(row[1], date)
+                ):
+                    ended_end_date_by_exp[row[0]] = row[1]
+        except Exception:
+            ended_end_date_by_exp = {}
+
         await db.execute(delete(Experience).where(Experience.user_id == user.id))
         saved_experiences: list[ExperienceItem] = []
         for idx, exp in enumerate(payload.experiences):
             exp_id = exp.id or uuid.uuid4()
+            # Enforce consistency: an ended employment record cannot revert to is_current=True
+            if exp_id in ended_end_date_by_exp and (exp.is_current or exp.end_date is None):
+                enforced_end = ended_end_date_by_exp[exp_id]
+                exp = exp.model_copy(update={"is_current": False, "end_date": enforced_end})
             db.add(
                 Experience(
                     id=exp_id,
@@ -380,6 +549,25 @@ class ProfileService:
                 )
             )
             saved_experiences.append(exp.model_copy(update={"id": exp_id}))
+
+        await db.flush()
+        locked, lock_company, lock_start = await cls.get_active_hired_employment(
+            db, user.id, experiences=saved_experiences
+        )
+        if locked and payload.open_to_work:
+            raise AppException(
+                code="OPEN_TO_WORK_LOCKED_HIRED",
+                message=(
+                    f"Bạn đã trúng tuyển tại {lock_company}. Vui lòng cập nhật ngày kết thúc "
+                    "làm việc tại mục Kinh nghiệm (Bước 2) trước khi bật lại Đang tìm việc."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if locked:
+            profile.open_to_work = False
+        elif was_locked and not locked and profile.pdpl_recruitment_consent:
+            # Candidate just recorded an end_date for their hired company -> auto-restore!
+            profile.open_to_work = True
 
         await db.execute(delete(Education).where(Education.user_id == user.id))
         saved_educations: list[EducationItem] = []
@@ -509,6 +697,23 @@ class ProfileService:
             industry_group_code=profile.industry_group_code,
             industry_sector_code=profile.industry_sector_code,
             specialization_code=profile.specialization_code,
+            career_goal_intent=profile.career_goal_intent,
+            primary_occupation_id=profile.primary_occupation_id,
+            permanent_province_code=profile.permanent_province_code,
+            permanent_ward_code=profile.permanent_ward_code,
+            permanent_street=profile.permanent_street,
+            same_as_permanent_address=bool(profile.same_as_permanent_address),
+            temporary_province_code=profile.temporary_province_code,
+            temporary_ward_code=profile.temporary_ward_code,
+            temporary_street=profile.temporary_street,
+            preferred_industrial_zone_code=profile.preferred_industrial_zone_code,
+            commute_radius_km=int(profile.commute_radius_km or 15),
+            open_to_work=False if locked else bool(profile.open_to_work),
+            open_to_work_locked=locked,
+            open_to_work_lock_company=lock_company,
+            open_to_work_lock_start_date=lock_start,
+            pdpl_recruitment_consent=bool(profile.pdpl_recruitment_consent),
+            pdpl_consent_at=profile.pdpl_consent_at,
             experiences=saved_experiences,
             educations=saved_educations,
             skills=saved_skills,

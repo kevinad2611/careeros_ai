@@ -201,10 +201,7 @@ def generate_portfolio_pdf(
         pdf.multi_cell(
             pdf.epw,
             6,
-            clean(
-                f"- {proj.name} ({proj.role}): {proj.summary} "
-                f"{labels['impact']}: {proj.impact}"
-            ),
+            clean(f"- {proj.name} ({proj.role}): {proj.summary} {labels['impact']}: {proj.impact}"),
             new_x="LMARGIN",
             new_y="NEXT",
         )

@@ -361,9 +361,7 @@ class CareerPathEdge(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
 class TransitionRequirement(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "transition_requirements"
-    __table_args__ = (
-        CheckConstraint("min_months >= 0", name="ck_transition_req_min_months"),
-    )
+    __table_args__ = (CheckConstraint("min_months >= 0", name="ck_transition_req_min_months"),)
 
     edge_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

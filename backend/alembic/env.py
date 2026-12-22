@@ -19,10 +19,12 @@ from app.modules.billing import models as billing_models  # noqa: F401
 from app.modules.career import models as career_models  # noqa: F401
 from app.modules.career_domain import models as career_domain_models  # noqa: F401
 from app.modules.catalog import models as catalog_models  # noqa: F401
+from app.modules.employer import models as employer_models  # noqa: F401
 from app.modules.i18n import models as i18n_models  # noqa: F401
 from app.modules.interview import models as interview_models  # noqa: F401
 from app.modules.learning import models as learning_models  # noqa: F401
 from app.modules.linkedin import models as linkedin_models  # noqa: F401
+from app.modules.location import models as location_models  # noqa: F401
 from app.modules.portfolio import models as portfolio_models  # noqa: F401
 from app.modules.profile import models as profile_models  # noqa: F401
 from app.modules.referral import models as referral_models  # noqa: F401
@@ -30,6 +32,7 @@ from app.modules.resume import models as resume_models  # noqa: F401
 from app.modules.salary import models as salary_models  # noqa: F401
 from app.modules.subscription import models as subscription_models  # noqa: F401
 from app.modules.taxonomy import models as taxonomy_models  # noqa: F401
+from app.modules.worker_dossier import models as worker_dossier_models  # noqa: F401
 
 config = context.config
 settings = get_settings()

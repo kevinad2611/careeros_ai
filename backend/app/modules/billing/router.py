@@ -126,9 +126,7 @@ async def verify_admin_reconciliation(
     ctx: Annotated[AdminContext, Depends(require_permission("payments:reconcile"))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, object]:
-    item = await BillingService.verify_reconciliation(
-        db, actor=ctx, item_id=item_id, req=payload
-    )
+    item = await BillingService.verify_reconciliation(db, actor=ctx, item_id=item_id, req=payload)
     return build_success_envelope(
         data=item.model_dump(mode="json"),
         request_id=request.state.request_id,
@@ -223,9 +221,7 @@ async def receive_sepay_webhook(
     """Receive real-time SePay VietQR webhook (authenticated via Apikey header)."""
     payload = await request.json()
     auth_header = request.headers.get("Authorization", "")
-    result = await BillingService.handle_sepay_webhook(
-        db, payload=payload, auth_header=auth_header
-    )
+    result = await BillingService.handle_sepay_webhook(db, payload=payload, auth_header=auth_header)
     return build_success_envelope(data=result, request_id=request.state.request_id)
 
 

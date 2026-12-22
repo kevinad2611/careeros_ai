@@ -18,7 +18,7 @@ from sqlalchemy import text  # noqa: E402
 
 from app.core.database import async_session_factory  # noqa: E402
 
-EXPECTED_ALEMBIC_HEAD = "022_ai_routing_and_user_agents"
+EXPECTED_ALEMBIC_HEAD = "031_employer_kyc_gpkd"
 REQUIRED_CORE_TABLES = {
     "alembic_version",
     "users",

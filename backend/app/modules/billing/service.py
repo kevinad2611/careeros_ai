@@ -580,9 +580,7 @@ class BillingService:
         order_id: uuid.UUID,
         settings: Settings | None = None,
     ) -> OrderResponse:
-        order = await db.scalar(
-            select(Order).where(Order.id == order_id, Order.user_id == user.id)
-        )
+        order = await db.scalar(select(Order).where(Order.id == order_id, Order.user_id == user.id))
         if order is None:
             raise AppException(
                 code="ORDER_NOT_FOUND",
@@ -628,9 +626,7 @@ class BillingService:
         settings: Settings | None = None,
     ) -> OrderResponse:
         """Allow the authenticated order owner to cancel their pending order on CareerOS & payOS."""
-        order = await db.scalar(
-            select(Order).where(Order.id == order_id, Order.user_id == user.id)
-        )
+        order = await db.scalar(select(Order).where(Order.id == order_id, Order.user_id == user.id))
         if order is None:
             raise AppException(
                 code="ORDER_NOT_FOUND",
@@ -874,9 +870,7 @@ class BillingService:
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
-        order = await db.scalar(
-            select(Order).where(Order.id == item.order_id).with_for_update()
-        )
+        order = await db.scalar(select(Order).where(Order.id == item.order_id).with_for_update())
         if order is None:
             raise AppException(
                 code="ORDER_NOT_FOUND",
@@ -974,9 +968,7 @@ class BillingService:
             await db.flush()
         else:
             base_expiry = (
-                sub.expires_at
-                if (sub.expires_at is not None and sub.expires_at > now)
-                else now
+                sub.expires_at if (sub.expires_at is not None and sub.expires_at > now) else now
             )
             sub.plan = "premium"
             sub.billing_tier = plan_version.plan_code

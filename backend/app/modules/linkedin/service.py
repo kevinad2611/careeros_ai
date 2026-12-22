@@ -100,9 +100,7 @@ class LinkedInService:
                 "Deduplicate skills cleanly.",
             ],
             output_schema=NormalizedLinkedInProfileLLMOutput.model_json_schema(),
-            validation=[
-                "All extracted entries must be clearly grounded in linkedin_raw_text."
-            ],
+            validation=["All extracted entries must be clearly grounded in linkedin_raw_text."],
         )
 
         gateway_res = await self._ai_gateway.execute(

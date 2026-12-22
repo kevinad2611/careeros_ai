@@ -273,9 +273,7 @@ class AIRoutingService:
     ) -> AIProviderCatalogItem:
         await AIRoutingService.ensure_catalog_seeded(db)
         clean_code = payload.code.strip().lower()
-        row = await db.scalar(
-            select(AIProviderCatalog).where(AIProviderCatalog.code == clean_code)
-        )
+        row = await db.scalar(select(AIProviderCatalog).where(AIProviderCatalog.code == clean_code))
         now = datetime.now(UTC)
         models_dump = [m.model_dump(mode="json") for m in payload.models_json]
         before = {"name": row.name, "is_enabled": row.is_enabled} if row else None
@@ -434,8 +432,10 @@ class AIRoutingService:
 
         existing = await db.scalar(select(UserAIConfig).where(UserAIConfig.user_id == user_id))
         clean_key = (payload.api_key or "").strip()
-        if provider.requires_api_key and not clean_key and (
-            existing is None or not existing.vault_file_name
+        if (
+            provider.requires_api_key
+            and not clean_key
+            and (existing is None or not existing.vault_file_name)
         ):
             raise AppException(
                 code="API_KEY_REQUIRED",

@@ -15,6 +15,18 @@ class UserClass(StrEnum):
     DATA_ANALYST = "data_analyst"
     ENGINEER = "engineer"
     IT_MANAGER = "it_manager"
+    EMPLOYER = "employer"
+
+
+def coerce_user_class(raw: str | None) -> UserClass:
+    """Safely map persisted user_class strings (including legacy aliases) to UserClass."""
+    normalized = (raw or "").strip().lower()
+    if normalized == "manager":
+        return UserClass.EMPLOYER
+    try:
+        return UserClass(normalized)
+    except ValueError:
+        return UserClass.ENGINEER
 
 
 def _validate_email_address(value: str) -> str:

@@ -143,12 +143,8 @@ class DynamicAIProvider:
                         )
                     data = resp.json()
                     candidates = data.get("candidates") or []
-                    parts = (
-                        candidates[0].get("content", {}).get("parts", []) if candidates else []
-                    )
-                    raw_text = strip_reasoning_tags(
-                        "".join(str(p.get("text", "")) for p in parts)
-                    )
+                    parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+                    raw_text = strip_reasoning_tags("".join(str(p.get("text", "")) for p in parts))
                     usage = data.get("usageMetadata") or {}
                     return ProviderCallResult(
                         provider=provider_enum,
@@ -185,9 +181,7 @@ class DynamicAIProvider:
                     data = resp.json()
                     blocks = data.get("content") or []
                     raw_text = strip_reasoning_tags(
-                        "".join(
-                            str(b.get("text", "")) for b in blocks if b.get("type") == "text"
-                        )
+                        "".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
                     )
                     usage = data.get("usage") or {}
                     return ProviderCallResult(

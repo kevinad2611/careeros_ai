@@ -25,6 +25,7 @@ from app.modules.auth.schemas import (
     UserClass,
     VerifyEmailRequest,
     VerifyEmailResponse,
+    coerce_user_class,
 )
 from app.modules.auth.supabase_client import SupabaseAuthClient
 from app.modules.profile.service import ProfileService
@@ -169,7 +170,7 @@ class AuthService:
                 id=user.id,
                 email=user.email,
                 full_name=user.full_name,
-                user_class=UserClass(user.user_class),
+                user_class=coerce_user_class(user.user_class),
                 plan=plan,
                 industry_group_code=group_code,
                 industry_sector_code=sector_code,
@@ -293,9 +294,7 @@ class AuthService:
         )
         await db.commit()
         return ForgotPasswordResponse(
-            message=(
-                "If an account exists for this email, a password reset link has been sent."
-            )
+            message=("If an account exists for this email, a password reset link has been sent.")
         )
 
     async def reset_password(

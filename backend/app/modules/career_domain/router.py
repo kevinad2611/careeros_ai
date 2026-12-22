@@ -346,9 +346,7 @@ async def list_salary_benchmarks(
     db: Annotated[AsyncSession, Depends(get_db)],
     occupation_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> dict[str, object]:
-    items = await CareerGovernanceService.list_salary_benchmarks(
-        db, occupation_id=occupation_id
-    )
+    items = await CareerGovernanceService.list_salary_benchmarks(db, occupation_id=occupation_id)
     return build_success_envelope(
         [i.model_dump(mode="json") for i in items],
         request.state.request_id,

@@ -148,9 +148,7 @@ async def test_fr011_upload_rejects_spoofed_file_422_and_oversize_413(
     mock_db = MagicMock()
     mock_db.scalar = AsyncMock(return_value=user)
     app.dependency_overrides[get_db] = lambda: mock_db
-    app.dependency_overrides[get_resume_service] = lambda: ResumeService(
-        storage_client=MagicMock()
-    )
+    app.dependency_overrides[get_resume_service] = lambda: ResumeService(storage_client=MagicMock())
 
     token = _make_jwt(str(supabase_uid))
 

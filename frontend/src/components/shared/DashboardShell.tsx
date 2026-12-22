@@ -1,9 +1,12 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
   BookOpen,
   Bot,
+  Building2,
+  ClipboardCheck,
   Compass,
   CreditCard,
   Crown,
@@ -14,6 +17,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  MailCheck,
   Menu,
   Mic,
   Sparkles,
@@ -31,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { useLogoutMutation } from "@/features/auth/hooks/use-auth";
 import { useUserProfileQuery } from "@/features/profile/hooks/use-profile";
 import { useSubscriptionStatusQuery } from "@/features/subscription/hooks/use-subscription";
+import { apiRequest } from "@/lib/api-client";
 import { getCommonDict, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +49,20 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const logoutMutation = useLogoutMutation();
   const profileQuery = useUserProfileQuery();
   const subscriptionQuery = useSubscriptionStatusQuery();
+  const pendingInvitesQuery = useQuery({
+    queryKey: ["candidate", "invitations"],
+    enabled: profileQuery.data?.user_class !== "employer",
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const res = await apiRequest<Array<{ id: string; status: string }>>(
+        "/employer/candidate/invitations",
+      );
+      return res.data;
+    },
+  });
+  const pendingInviteCount = (pendingInvitesQuery.data ?? []).filter(
+    (inv) => inv.status === "pending",
+  ).length;
   const { locale } = useI18n();
   const t = getCommonDict(locale);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -55,6 +74,23 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const coreNavItems = [
     { href: "/dashboard", label: t.nav.dashboard, icon: LayoutDashboard, badge: null },
     { href: "/profile", label: t.nav.profile, icon: User, badge: null },
+    {
+      href: "/quick-profile",
+      label: locale === "vi" ? "Hồ sơ Phổ thông & HĐLĐ" : "Quick Worker Dossier",
+      icon: ClipboardCheck,
+      badge: locale === "vi" ? "2 phút" : "2 min",
+    },
+    {
+      href: "/invitations",
+      label: locale === "vi" ? "Lời mời Phỏng vấn" : "Interview Invitations",
+      icon: MailCheck,
+      badge:
+        pendingInviteCount > 0
+          ? locale === "vi"
+            ? `${pendingInviteCount} mới`
+            : `${pendingInviteCount} new`
+          : null,
+    },
     { href: "/resume", label: t.nav.resume, icon: FileText, badge: null },
     { href: "/career", label: t.nav.career, icon: Compass, badge: null },
     { href: "/portfolio", label: t.nav.portfolio, icon: Globe, badge: null },
@@ -96,6 +132,41 @@ export function DashboardShell({ children }: DashboardShellProps) {
     } finally {
       router.push("/login");
     }
+  }
+
+  // Strict Employer-vs-Candidate Isolation: pure B2B employer accounts cannot enter Candidate workspace
+  if (profileQuery.data?.user_class === "employer") {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-background p-6">
+        <div className="w-full max-w-md space-y-4 rounded-xl border border-primary/25 bg-surface p-6 text-center shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Building2 className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-bold text-foreground">
+            {locale === "vi"
+              ? "Tài khoản này thuộc Phân hệ Nhà tuyển dụng (B2B)"
+              : "This account belongs to the Employer Portal (B2B)"}
+          </h1>
+          <p className="text-sm leading-relaxed text-text-secondary">
+            {locale === "vi"
+              ? "Để cô lập tuyệt đối dữ liệu giữa Doanh nghiệp và Ứng viên, tài khoản Nhà tuyển dụng chỉ hoạt động trong không gian CareerOS Business."
+              : "To maintain strict isolation between Employers and Candidates, employer accounts operate exclusively inside CareerOS Business."}
+          </p>
+          <div className="flex flex-col gap-2 pt-1">
+            <Button asChild className="w-full">
+              <Link href="/employer">
+                <Building2 className="mr-2 h-4 w-4" />
+                {locale === "vi" ? "Mở Cổng Nhà tuyển dụng" : "Go to Employer Portal"}
+              </Link>
+            </Button>
+            <Button type="button" variant="outline" className="w-full" onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              {locale === "vi" ? "Đăng xuất để đổi tài khoản" : "Sign out to switch account"}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const renderLink = (item: {

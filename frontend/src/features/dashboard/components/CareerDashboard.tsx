@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,6 +9,7 @@ import {
   CircleDot,
   FileSearch,
   Globe,
+  MailCheck,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -27,6 +29,7 @@ import { useUserProfileQuery } from "@/features/profile/hooks/use-profile";
 import { getTaxonomyBreadcrumb } from "@/features/profile/taxonomy";
 import { useResumesQuery } from "@/features/resume/hooks/use-resume";
 import { useSubscriptionStatusQuery } from "@/features/subscription/hooks/use-subscription";
+import { apiRequest } from "@/lib/api-client";
 import { getDashboardDict, useI18n } from "@/lib/i18n";
 import { DashboardActivityPanels } from "./DashboardActivityPanels";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
@@ -47,6 +50,25 @@ export function CareerDashboard() {
   const careerQuery = useLatestCareerQuery();
   const portfoliosQuery = usePortfoliosQuery();
   const careerContextQuery = useCareerContextQuery();
+  const invitationsQuery = useQuery({
+    queryKey: ["candidate", "invitations"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const res = await apiRequest<
+        Array<{
+          id: string;
+          company_name: string;
+          position_title: string;
+          salary_offer_text: string;
+          status: string;
+        }>
+      >("/employer/candidate/invitations");
+      return res.data;
+    },
+  });
+  const pendingInvitations = (invitationsQuery.data ?? []).filter(
+    (inv) => inv.status === "pending",
+  );
 
   const profile = profileQuery.data;
   const sub = subQuery.data;
@@ -281,6 +303,42 @@ export function CareerDashboard() {
 
       {/* 2. UNIFIED CAREER CONTEXT BAR */}
       <CareerContextBar highlightDrift="all" />
+
+      {/* 2B. LIVE INTERVIEW INVITATION ALERT (WHEN EMPLOYER INVITED CANDIDATE) */}
+      {pendingInvitations.length > 0 ? (
+        <Card className="border-primary/40 bg-primary/5 shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-white">
+                <MailCheck className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-sm font-bold text-foreground">
+                  {isVi
+                    ? `Bạn có ${pendingInvitations.length} lời mời phỏng vấn mới đang chờ phản hồi!`
+                    : `You have ${pendingInvitations.length} pending interview invitation(s)!`}
+                </p>
+                <p className="text-xs text-text-secondary">
+                  {pendingInvitations[0]?.company_name} ·{" "}
+                  <strong>{pendingInvitations[0]?.position_title}</strong> (
+                  {pendingInvitations[0]?.salary_offer_text})
+                  {pendingInvitations.length > 1
+                    ? isVi
+                      ? ` và ${pendingInvitations.length - 1} lời mời khác`
+                      : ` and ${pendingInvitations.length - 1} more`
+                    : ""}
+                </p>
+              </div>
+            </div>
+            <Button size="sm" className="shrink-0" asChild>
+              <Link href="/invitations">
+                {isVi ? "Xem & Phản hồi ngay" : "Review & Respond"}
+                <ArrowRight className="ml-1.5 h-4 w-4" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* 3. QUOTA WARNING BANNER (ONLY WHEN LOW / EXHAUSTED) */}
       {sub ? (

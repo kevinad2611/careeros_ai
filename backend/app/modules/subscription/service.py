@@ -490,9 +490,7 @@ class SubscriptionService:
         ip_address: str | None = None,
     ) -> WebhookAckResponse:
         payment = await db.scalar(
-            select(Payment)
-            .where(Payment.idempotency_key == idempotency_key)
-            .with_for_update()
+            select(Payment).where(Payment.idempotency_key == idempotency_key).with_for_update()
         )
         if payment is None:
             raise AppException(

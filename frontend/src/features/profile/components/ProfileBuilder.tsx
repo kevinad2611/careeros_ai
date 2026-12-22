@@ -276,6 +276,10 @@ export function ProfileBuilder() {
               data={formData}
               onChange={updateForm}
               requirePositioning={!isFreeEditMode}
+              openToWorkLocked={Boolean(profileQuery.data?.open_to_work_locked)}
+              openToWorkLockCompany={profileQuery.data?.open_to_work_lock_company ?? null}
+              openToWorkLockStartDate={profileQuery.data?.open_to_work_lock_start_date ?? null}
+              onJumpToExperiences={() => selectStep("experiences")}
             />
           ) : null}
           {activeStep === "experiences" ? (

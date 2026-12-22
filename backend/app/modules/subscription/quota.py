@@ -175,9 +175,7 @@ async def enforce_ai_quota_for_user(db: AsyncSession, user_id: uuid.UUID) -> Non
     settings = get_settings()
     if settings.is_ai_quota_bypassed:
         return
-    subscription = await db.scalar(
-        select(Subscription).where(Subscription.user_id == user_id)
-    )
+    subscription = await db.scalar(select(Subscription).where(Subscription.user_id == user_id))
     tier = resolve_active_tier(subscription)
     if tier in (
         SubscriptionTier.JOB_HUNT_PASS,

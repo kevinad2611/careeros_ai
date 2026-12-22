@@ -106,13 +106,9 @@ class AIGatewayService:
             return None
 
         routing_tier = route_row.routing_tier if route_row else "cloud_deep"
-        local_model = (
-            route_row.local_model if route_row else settings.ollama_model_general
-        )
+        local_model = route_row.local_model if route_row else settings.ollama_model_general
         timeout = (
-            float(route_row.timeout_seconds)
-            if route_row
-            else settings.ai_request_timeout_seconds
+            float(route_row.timeout_seconds) if route_row else settings.ai_request_timeout_seconds
         )
 
         # Tier 1: Local Ollama (0 VND, non-billable) for local_first tasks

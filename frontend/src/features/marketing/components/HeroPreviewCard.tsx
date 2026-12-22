@@ -10,15 +10,15 @@ export function HeroPreviewCard() {
   const t = getMarketingDict(locale).preview;
 
   return (
-    <Card className="border-border shadow-md">
-      <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
-        <div>
+    <Card className="min-w-0 overflow-hidden border-border shadow-md">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 border-b border-border pb-4">
+        <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-text-secondary">{t.caption}</p>
-          <CardTitle className="mt-1 text-base">
+          <CardTitle className="mt-1 break-words text-base">
             IT Support → Cloud Security Engineer
           </CardTitle>
         </div>
-        <Badge variant="success" className="font-mono text-sm">
+        <Badge variant="success" className="shrink-0 font-mono text-xs sm:text-sm">
           ATS 86/100
         </Badge>
       </CardHeader>

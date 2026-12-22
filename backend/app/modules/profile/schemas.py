@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -132,6 +132,18 @@ class ProfileUpdateRequest(BaseModel):
     specialization_code: str | None = Field(default=None, max_length=64)
     career_goal_intent: str | None = Field(default=None, max_length=32)
     primary_occupation_id: uuid.UUID | None = None
+    # Phase 12 Stage 1: Vietnam 2-tier Residence (01/07/2025) & Local Job Matching
+    permanent_province_code: str | None = Field(default=None, max_length=16)
+    permanent_ward_code: str | None = Field(default=None, max_length=24)
+    permanent_street: str | None = Field(default=None, max_length=255)
+    same_as_permanent_address: bool = False
+    temporary_province_code: str | None = Field(default=None, max_length=16)
+    temporary_ward_code: str | None = Field(default=None, max_length=24)
+    temporary_street: str | None = Field(default=None, max_length=255)
+    preferred_industrial_zone_code: str | None = Field(default=None, max_length=48)
+    commute_radius_km: int = Field(default=15, ge=1, le=150)
+    open_to_work: bool = False
+    pdpl_recruitment_consent: bool = False
     experiences: list[ExperienceItem] = Field(default_factory=list, max_length=30)
     educations: list[EducationItem] = Field(default_factory=list, max_length=15)
     skills: list[SkillItem] = Field(default_factory=list, max_length=80)
@@ -183,6 +195,21 @@ class ProfileResponse(BaseModel):
     specialization_code: str | None = None
     career_goal_intent: str | None = None
     primary_occupation_id: uuid.UUID | None = None
+    permanent_province_code: str | None = None
+    permanent_ward_code: str | None = None
+    permanent_street: str | None = None
+    same_as_permanent_address: bool = False
+    temporary_province_code: str | None = None
+    temporary_ward_code: str | None = None
+    temporary_street: str | None = None
+    preferred_industrial_zone_code: str | None = None
+    commute_radius_km: int = 15
+    open_to_work: bool = False
+    open_to_work_locked: bool = False
+    open_to_work_lock_company: str | None = None
+    open_to_work_lock_start_date: date | None = None
+    pdpl_recruitment_consent: bool = False
+    pdpl_consent_at: datetime | None = None
     experiences: list[ExperienceItem] = Field(default_factory=list)
     educations: list[EducationItem] = Field(default_factory=list)
     skills: list[SkillItem] = Field(default_factory=list)

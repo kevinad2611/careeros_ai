@@ -42,6 +42,17 @@ const EMPTY_FORM: ProfileFormData = {
   industry_group_code: null,
   industry_sector_code: null,
   specialization_code: null,
+  permanent_province_code: null,
+  permanent_ward_code: null,
+  permanent_street: null,
+  same_as_permanent_address: false,
+  temporary_province_code: null,
+  temporary_ward_code: null,
+  temporary_street: null,
+  preferred_industrial_zone_code: null,
+  commute_radius_km: 15,
+  open_to_work: false,
+  pdpl_recruitment_consent: false,
   experiences: [],
   educations: [],
   skills: [],
@@ -57,9 +68,10 @@ interface StoredDraft {
 }
 
 function stripResponseMeta(res: ProfileResponse): ProfileFormData {
-  const { completeness_score: _s, avatar_url: _a, ...rest } = res;
+  const { completeness_score: _s, avatar_url: _a, pdpl_consent_at: _p, ...rest } = res;
   void _s;
   void _a;
+  void _p;
   return rest;
 }
 
@@ -95,6 +107,17 @@ function getStepSlice(stepId: ProfileStepId, data: ProfileFormData): unknown {
       industry_group_code: data.industry_group_code ?? null,
       industry_sector_code: data.industry_sector_code ?? null,
       specialization_code: data.specialization_code ?? null,
+      permanent_province_code: data.permanent_province_code ?? null,
+      permanent_ward_code: data.permanent_ward_code ?? null,
+      permanent_street: data.permanent_street ?? null,
+      same_as_permanent_address: Boolean(data.same_as_permanent_address),
+      temporary_province_code: data.temporary_province_code ?? null,
+      temporary_ward_code: data.temporary_ward_code ?? null,
+      temporary_street: data.temporary_street ?? null,
+      preferred_industrial_zone_code: data.preferred_industrial_zone_code ?? null,
+      commute_radius_km: data.commute_radius_km ?? 15,
+      open_to_work: Boolean(data.open_to_work),
+      pdpl_recruitment_consent: Boolean(data.pdpl_recruitment_consent),
     };
   }
   if (stepId === "experiences") return data.experiences;
@@ -123,6 +146,17 @@ function buildStepMergedPayload(
       industry_group_code: draft.industry_group_code,
       industry_sector_code: draft.industry_sector_code,
       specialization_code: draft.specialization_code,
+      permanent_province_code: draft.permanent_province_code ?? null,
+      permanent_ward_code: draft.permanent_ward_code ?? null,
+      permanent_street: draft.permanent_street ?? null,
+      same_as_permanent_address: Boolean(draft.same_as_permanent_address),
+      temporary_province_code: draft.temporary_province_code ?? null,
+      temporary_ward_code: draft.temporary_ward_code ?? null,
+      temporary_street: draft.temporary_street ?? null,
+      preferred_industrial_zone_code: draft.preferred_industrial_zone_code ?? null,
+      commute_radius_km: draft.commute_radius_km ?? 15,
+      open_to_work: Boolean(draft.open_to_work),
+      pdpl_recruitment_consent: Boolean(draft.pdpl_recruitment_consent),
     };
   }
   if (stepId === "experiences") return { ...baseline, experiences: draft.experiences };

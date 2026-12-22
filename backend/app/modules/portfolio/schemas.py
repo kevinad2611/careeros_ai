@@ -115,9 +115,7 @@ class CustomDomainUpdateRequest(BaseModel):
         if not cleaned:
             return None
         if not _DOMAIN_REGEX.match(cleaned):
-            raise ValueError(
-                "Invalid domain format. Example: portfolio.yourdomain.com"
-            )
+            raise ValueError("Invalid domain format. Example: portfolio.yourdomain.com")
         return cleaned
 
 

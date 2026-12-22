@@ -81,9 +81,7 @@ class TaxonomyAlias(UUIDPrimaryKeyMixin, Base):
     """Search aliases and legacy code mappings resolving to canonical taxonomy_nodes.code."""
 
     __tablename__ = "taxonomy_aliases"
-    __table_args__ = (
-        Index("idx_taxonomy_aliases_canonical", "canonical_code"),
-    )
+    __table_args__ = (Index("idx_taxonomy_aliases_canonical", "canonical_code"),)
 
     old_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     canonical_code: Mapped[str] = mapped_column(

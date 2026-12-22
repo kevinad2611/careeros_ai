@@ -41,9 +41,7 @@ class OllamaProvider(BaseAIProvider):
                 self.provider_name, "PROVIDER_TIMEOUT", "Ollama request timed out."
             ) from exc
         except httpx.HTTPError as exc:
-            raise AIProviderError(
-                self.provider_name, "PROVIDER_NETWORK_ERROR", str(exc)
-            ) from exc
+            raise AIProviderError(self.provider_name, "PROVIDER_NETWORK_ERROR", str(exc)) from exc
 
         latency_ms = int((time.perf_counter() - started) * 1000)
         if response.status_code >= 400:

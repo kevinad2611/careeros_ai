@@ -43,8 +43,7 @@ async def _default_ai_translator(source_vi: str, protected_terms: list[str]) -> 
     res = await gateway.generate_structured(
         task="bilingual_translation_vi_en",
         role=(
-            "You are a professional Vietnamese-to-English localization specialist "
-            "for CareerOS AI."
+            "You are a professional Vietnamese-to-English localization specialist for CareerOS AI."
         ),
         context=(
             f"Source Vietnamese text:\n{source_vi}\n\n"
@@ -160,9 +159,8 @@ class BilingualContentService:
                 )
             profile.updated_at = now
 
-        if (
-            req.bilingual_auto_translate_consent is not None
-            and prev_consent != bool(req.bilingual_auto_translate_consent)
+        if req.bilingual_auto_translate_consent is not None and prev_consent != bool(
+            req.bilingual_auto_translate_consent
         ):
             await AuditService.log_event(
                 db,

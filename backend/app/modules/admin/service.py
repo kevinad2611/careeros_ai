@@ -944,9 +944,7 @@ class AdminService:
 
         logs = list(
             (
-                await db.scalars(
-                    select(AIUsageLog).where(AIUsageLog.billing_month == month_key)
-                )
+                await db.scalars(select(AIUsageLog).where(AIUsageLog.billing_month == month_key))
             ).all()
         )
         total_requests = len(logs)
@@ -960,17 +958,11 @@ class AdminService:
         latencies = sorted(int(row.latency_ms or 0) for row in logs)
         avg_latency_ms = int(round(sum(latencies) / total_requests)) if total_requests else 0
         p95_latency_ms = (
-            latencies[min(len(latencies) - 1, int(0.95 * (len(latencies) - 1)))]
-            if latencies
-            else 0
+            latencies[min(len(latencies) - 1, int(0.95 * (len(latencies) - 1)))] if latencies else 0
         )
 
-        cost_per_request_usd = (
-            round(total_cost_usd / total_requests, 6) if total_requests else 0.0
-        )
-        cost_per_user_usd = (
-            round(total_cost_usd / active_ai_users, 6) if active_ai_users else 0.0
-        )
+        cost_per_request_usd = round(total_cost_usd / total_requests, 6) if total_requests else 0.0
+        cost_per_user_usd = round(total_cost_usd / active_ai_users, 6) if active_ai_users else 0.0
         error_rate_pct = (
             round((failed_requests / total_requests) * 100.0, 2) if total_requests else 0.0
         )
@@ -1288,9 +1280,7 @@ class AdminService:
             tier = str(sub.billing_tier or "free")
             is_paid_tier = tier in ("job_hunt_pass", "monthly_premium", "professional")
             is_active_now = (
-                sub.status == "active"
-                and sub.plan == "premium"
-                and (exp is None or exp > now_utc)
+                sub.status == "active" and sub.plan == "premium" and (exp is None or exp > now_utc)
             )
             if is_paid_tier and is_active_now:
                 active_paid_users += 1

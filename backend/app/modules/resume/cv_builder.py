@@ -480,9 +480,7 @@ def build_grounded_cv_document(
                 if verified_skill_groups
                 else headings["fallback_skill_category"]
             )
-            verified_skill_groups.append(
-                GeneratedCVSkillGroup(category=cat, skills=missing_real)
-            )
+            verified_skill_groups.append(GeneratedCVSkillGroup(category=cat, skills=missing_real))
     else:
         omitted_empty_sections.append("skills")
 
@@ -519,9 +517,7 @@ def build_grounded_cv_document(
                     position=(draft.position.strip() if draft else db_exp.position),
                     company=(draft.company.strip() if draft else db_exp.company),
                     start_date=_format_month_year(db_exp.start_date) or str(db_exp.start_date),
-                    end_date=(
-                        None if db_exp.is_current else _format_month_year(db_exp.end_date)
-                    ),
+                    end_date=(None if db_exp.is_current else _format_month_year(db_exp.end_date)),
                     is_current=db_exp.is_current,
                     bullets=safe_bullets,
                 )

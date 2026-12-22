@@ -144,7 +144,7 @@ jobs:
           HEAD_REV="$(alembic heads 2>/dev/null | grep -v '^INFO' | tail -n 1 | awk '{print $1}')"
           echo "Current: ${CURRENT_REV} | Head: ${HEAD_REV}"
           test "${CURRENT_REV}" = "${HEAD_REV}"
-          test "${CURRENT_REV}" = "022_ai_routing_and_user_agents"
+          test "${CURRENT_REV}" = "031_employer_kyc_gpkd"
 
       - name: Step 4 — Verify zero pending autogenerate schema drift
         run: alembic check

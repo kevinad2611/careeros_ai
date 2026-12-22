@@ -107,6 +107,18 @@ export const profileFormSchema = z.object({
   specialization_code: z.string().max(64).nullable().optional(),
   career_goal_intent: z.string().max(32).nullable().optional(),
   primary_occupation_id: z.string().nullable().optional(),
+  // Phase 12 Stage 1: Vietnam 2-tier Residence (01/07/2025) & Local Matching
+  permanent_province_code: z.string().max(16).nullable().optional(),
+  permanent_ward_code: z.string().max(24).nullable().optional(),
+  permanent_street: z.string().max(255).nullable().optional(),
+  same_as_permanent_address: z.boolean().default(false),
+  temporary_province_code: z.string().max(16).nullable().optional(),
+  temporary_ward_code: z.string().max(24).nullable().optional(),
+  temporary_street: z.string().max(255).nullable().optional(),
+  preferred_industrial_zone_code: z.string().max(48).nullable().optional(),
+  commute_radius_km: z.coerce.number().int().min(1).max(150).default(15),
+  open_to_work: z.boolean().default(false),
+  pdpl_recruitment_consent: z.boolean().default(false),
   experiences: z.array(experienceItemSchema).max(30),
   educations: z.array(educationItemSchema).max(15),
   skills: z.array(skillItemSchema).max(80),
@@ -115,6 +127,10 @@ export const profileFormSchema = z.object({
 
 export const profileResponseSchema = profileFormSchema.extend({
   avatar_url: z.string().nullable().optional(),
+  pdpl_consent_at: z.string().nullable().optional(),
+  open_to_work_locked: z.boolean().optional().default(false),
+  open_to_work_lock_company: z.string().nullable().optional(),
+  open_to_work_lock_start_date: z.string().nullable().optional(),
   completeness_score: z.number().int().min(0).max(100),
 });
 

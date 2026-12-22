@@ -108,8 +108,7 @@ DRAFT_OCCUPATION_CONFIGS: list[dict[str, Any]] = [
             "chứng chỉ hành nghề khám chữa bệnh theo quy định pháp luật."
         ),
         "summary_en": (
-            "Patient care and clinical protocols requiring verified "
-            "healthcare practice licensure."
+            "Patient care and clinical protocols requiring verified healthcare practice licensure."
         ),
         "status": "draft",
         "verification_status": "unverified",

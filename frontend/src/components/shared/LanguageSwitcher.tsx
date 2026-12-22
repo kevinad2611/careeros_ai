@@ -29,7 +29,7 @@ export function LanguageSwitcher({
         className,
       )}
     >
-      <span className="px-1.5 text-text-muted" aria-hidden="true">
+      <span className="hidden px-1.5 text-text-muted sm:inline-flex" aria-hidden="true">
         <Languages className="h-3.5 w-3.5" />
       </span>
       <button

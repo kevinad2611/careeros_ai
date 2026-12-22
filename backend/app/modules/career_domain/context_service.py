@@ -372,9 +372,7 @@ class CareerContextService:
         else:
             occ_benches = (
                 await db.scalars(
-                    select(SalaryBenchmark)
-                    .order_by(desc(SalaryBenchmark.sample_year))
-                    .limit(4)
+                    select(SalaryBenchmark).order_by(desc(SalaryBenchmark.sample_year)).limit(4)
                 )
             ).all()
 
@@ -422,9 +420,7 @@ class CareerContextService:
                             )
                         )
                 elif isinstance(item, str) and item.strip():
-                    skill_gaps.append(
-                        SkillGapSummary(skill_name=item.strip(), priority="high")
-                    )
+                    skill_gaps.append(SkillGapSummary(skill_name=item.strip(), priority="high"))
 
         if latest_roadmap is not None and (
             (
